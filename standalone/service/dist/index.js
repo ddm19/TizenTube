@@ -50706,7 +50706,7 @@ function extToMime(type) {
  * Check if mime is valid.
  *
  * @param {String} type
- * @return {Boolean}
+ * @return {String}
  * @private
  */
 
@@ -51300,7 +51300,7 @@ var createError = __nccwpck_require__(2741);
 var destroy = __nccwpck_require__(7431);
 var getBody = __nccwpck_require__(6650);
 var iconv = __nccwpck_require__(8587);
-var onFinished = __nccwpck_require__(2446);
+var onFinished = __nccwpck_require__(5507);
 var unpipe = __nccwpck_require__(6432);
 var zlib = __nccwpck_require__(3106);
 
@@ -51333,15 +51333,6 @@ function read(req, res, next, parse, debug, options) {
   // read options
   var encoding = opts.encoding !== null ? opts.encoding : null;
   var verify = opts.verify;
-
-  // assert charset is supported before creating the decompression stream, so a
-  // 415 cannot leave a decoder piped with no error listener
-  if (verify && encoding !== null && !iconv.encodingExists(encoding)) {
-    return next(createError(415, 'unsupported charset "' + encoding.toUpperCase() + '"', {
-      charset: encoding.toLowerCase(),
-      type: 'charset.unsupported'
-    }));
-  }
   try {
     // get the content stream
     stream = contentstream(req, debug, opts.inflate);
@@ -51354,6 +51345,14 @@ function read(req, res, next, parse, debug, options) {
   // set raw-body options
   opts.length = length;
   opts.encoding = verify ? null : encoding;
+
+  // assert charset is supported
+  if (opts.encoding === null && encoding !== null && !iconv.encodingExists(encoding)) {
+    return next(createError(415, 'unsupported charset "' + encoding.toUpperCase() + '"', {
+      charset: encoding.toLowerCase(),
+      type: 'charset.unsupported'
+    }));
+  }
 
   // read body
   debug('read body');
@@ -51382,23 +51381,6 @@ function read(req, res, next, parse, debug, options) {
         next(createError(400, _error));
       });
       return;
-    }
-
-    // detach and destroy the decompression stream to avoid
-    // decompression errors on the finished stream
-    if (stream !== req) {
-      // only detach the decompression stream, keep other consumers piped
-      if (typeof req.unpipe === 'function') {
-        req.unpipe(stream);
-      } else {
-        // Node.js 0.8 streams have no unpipe(dest)
-        unpipe(req);
-      }
-      stream.on('error', function () {});
-      destroy(stream, true);
-
-      // consume any remaining bytes so the HTTP request can finish
-      req.resume();
     }
 
     // verify
@@ -52172,7 +52154,7 @@ function parser(name) {
   // this uses a switch for static require analysis
   switch (name) {
     case 'qs':
-      mod = __nccwpck_require__(6763);
+      mod = __nccwpck_require__(2077);
       break;
     case 'querystring':
       mod = __nccwpck_require__(3480);
@@ -52226,6 +52208,1013 @@ function typeChecker(type) {
     return Boolean(typeis(req, type));
   };
 }
+
+/***/ }),
+
+/***/ 5117:
+/***/ ((module) => {
+
+"use strict";
+
+
+var replace = String.prototype.replace;
+var percentTwenties = /%20/g;
+var Format = {
+  RFC1738: 'RFC1738',
+  RFC3986: 'RFC3986'
+};
+module.exports = {
+  'default': Format.RFC3986,
+  formatters: {
+    RFC1738: function RFC1738(value) {
+      return replace.call(value, percentTwenties, '+');
+    },
+    RFC3986: function RFC3986(value) {
+      return String(value);
+    }
+  },
+  RFC1738: Format.RFC1738,
+  RFC3986: Format.RFC3986
+};
+
+/***/ }),
+
+/***/ 2077:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+"use strict";
+
+
+var stringify = __nccwpck_require__(3004);
+var parse = __nccwpck_require__(5698);
+var formats = __nccwpck_require__(5117);
+module.exports = {
+  formats: formats,
+  parse: parse,
+  stringify: stringify
+};
+
+/***/ }),
+
+/***/ 5698:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+"use strict";
+
+
+var utils = __nccwpck_require__(4424);
+var has = Object.prototype.hasOwnProperty;
+var isArray = Array.isArray;
+var defaults = {
+  allowDots: false,
+  allowEmptyArrays: false,
+  allowPrototypes: false,
+  allowSparse: false,
+  arrayLimit: 20,
+  charset: 'utf-8',
+  charsetSentinel: false,
+  comma: false,
+  decodeDotInKeys: false,
+  decoder: utils.decode,
+  delimiter: '&',
+  depth: 5,
+  duplicates: 'combine',
+  ignoreQueryPrefix: false,
+  interpretNumericEntities: false,
+  parameterLimit: 1000,
+  parseArrays: true,
+  plainObjects: false,
+  strictDepth: false,
+  strictMerge: true,
+  strictNullHandling: false,
+  throwOnLimitExceeded: false
+};
+var interpretNumericEntities = function interpretNumericEntities(str) {
+  return str.replace(/&#(\d+);/g, function ($0, numberStr) {
+    return String.fromCharCode(parseInt(numberStr, 10));
+  });
+};
+var parseArrayValue = function parseArrayValue(val, options, currentArrayLength) {
+  if (val && typeof val === 'string' && options.comma && val.indexOf(',') > -1) {
+    if (options.throwOnLimitExceeded) {
+      var commaCount = 0;
+      var commaIndex = val.indexOf(',');
+      while (commaIndex > -1) {
+        commaCount += 1;
+        if (commaCount >= options.arrayLimit) {
+          throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+        }
+        commaIndex = val.indexOf(',', commaIndex + 1);
+      }
+    }
+    return val.split(',');
+  }
+  if (options.throwOnLimitExceeded && currentArrayLength >= options.arrayLimit) {
+    throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+  }
+  return val;
+};
+
+// This is what browsers will submit when the ✓ character occurs in an
+// application/x-www-form-urlencoded body and the encoding of the page containing
+// the form is iso-8859-1, or when the submitted form has an accept-charset
+// attribute of iso-8859-1. Presumably also with other charsets that do not contain
+// the ✓ character, such as us-ascii.
+var isoSentinel = 'utf8=%26%2310003%3B'; // encodeURIComponent('&#10003;')
+
+// These are the percent-encoded utf-8 octets representing a checkmark, indicating that the request actually is utf-8 encoded.
+var charsetSentinel = 'utf8=%E2%9C%93'; // encodeURIComponent('✓')
+
+var parseValues = function parseQueryStringValues(str, options) {
+  var obj = {
+    __proto__: null
+  };
+  var cleanStr = options.ignoreQueryPrefix ? str.replace(/^\?/, '') : str;
+  cleanStr = cleanStr.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
+  var limit = options.parameterLimit === Infinity ? void undefined : options.parameterLimit;
+  var parts = cleanStr.split(options.delimiter, options.throwOnLimitExceeded && typeof limit !== 'undefined' ? limit + 1 : limit);
+  if (options.throwOnLimitExceeded && typeof limit !== 'undefined' && parts.length > limit) {
+    throw new RangeError('Parameter limit exceeded. Only ' + limit + ' parameter' + (limit === 1 ? '' : 's') + ' allowed.');
+  }
+  var skipIndex = -1; // Keep track of where the utf8 sentinel was found
+  var i;
+  var charset = options.charset;
+  if (options.charsetSentinel) {
+    for (i = 0; i < parts.length; ++i) {
+      if (parts[i].indexOf('utf8=') === 0) {
+        if (parts[i] === charsetSentinel) {
+          charset = 'utf-8';
+        } else if (parts[i] === isoSentinel) {
+          charset = 'iso-8859-1';
+        }
+        skipIndex = i;
+        i = parts.length; // The eslint settings do not allow break;
+      }
+    }
+  }
+  for (i = 0; i < parts.length; ++i) {
+    if (i === skipIndex) {
+      continue;
+    }
+    var part = parts[i];
+    var bracketEqualsPos = part.indexOf(']=');
+    var pos = bracketEqualsPos === -1 ? part.indexOf('=') : bracketEqualsPos + 1;
+    var key;
+    var val;
+    if (pos === -1) {
+      key = options.decoder(part, defaults.decoder, charset, 'key');
+      val = options.strictNullHandling ? null : '';
+    } else {
+      key = options.decoder(part.slice(0, pos), defaults.decoder, charset, 'key');
+      if (key !== null) {
+        val = utils.maybeMap(parseArrayValue(part.slice(pos + 1), options, isArray(obj[key]) ? obj[key].length : 0), function (encodedVal) {
+          return options.decoder(encodedVal, defaults.decoder, charset, 'value');
+        });
+      }
+    }
+    if (val && options.interpretNumericEntities && charset === 'iso-8859-1') {
+      val = interpretNumericEntities(String(val));
+    }
+    if (part.indexOf('[]=') > -1) {
+      val = isArray(val) ? [val] : val;
+    }
+    if (options.comma && isArray(val) && val.length > options.arrayLimit) {
+      val = utils.combine([], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
+    }
+    if (key !== null) {
+      var existing = has.call(obj, key);
+      if (existing && (options.duplicates === 'combine' || part.indexOf('[]=') > -1)) {
+        obj[key] = utils.combine(obj[key], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
+      } else if (!existing || options.duplicates === 'last') {
+        obj[key] = val;
+      }
+    }
+  }
+  return obj;
+};
+var parseObject = function parseObject(chain, val, options, valuesParsed) {
+  var currentArrayLength = 0;
+  if (chain.length > 0 && chain[chain.length - 1] === '[]') {
+    var parentKey = chain.slice(0, -1).join('');
+    currentArrayLength = Array.isArray(val) && val[parentKey] ? val[parentKey].length : 0;
+  }
+  var leaf = valuesParsed ? val : parseArrayValue(val, options, currentArrayLength);
+  for (var i = chain.length - 1; i >= 0; --i) {
+    var obj;
+    var root = chain[i];
+    if (root === '[]' && options.parseArrays) {
+      if (utils.isOverflow(leaf)) {
+        // leaf is already an overflow object, preserve it
+        obj = leaf;
+      } else {
+        obj = options.allowEmptyArrays && (leaf === '' || options.strictNullHandling && leaf === null) ? [] : utils.combine([], leaf, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
+      }
+    } else {
+      obj = options.plainObjects ? {
+        __proto__: null
+      } : {};
+      var cleanRoot = root.charAt(0) === '[' && root.charAt(root.length - 1) === ']' ? root.slice(1, -1) : root;
+      var decodedRoot = options.decodeDotInKeys ? cleanRoot.replace(/%2E/g, '.') : cleanRoot;
+      var index = parseInt(decodedRoot, 10);
+      var isValidArrayIndex = !isNaN(index) && root !== decodedRoot && String(index) === decodedRoot && index >= 0 && options.parseArrays;
+      if (!options.parseArrays && decodedRoot === '') {
+        obj = {
+          0: leaf
+        };
+      } else if (isValidArrayIndex && index < options.arrayLimit) {
+        obj = [];
+        obj[index] = leaf;
+      } else if (isValidArrayIndex && options.throwOnLimitExceeded) {
+        throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+      } else if (isValidArrayIndex) {
+        obj[index] = leaf;
+        utils.markOverflow(obj, index);
+      } else if (decodedRoot !== '__proto__') {
+        obj[decodedRoot] = leaf;
+      }
+    }
+    leaf = obj;
+  }
+  return leaf;
+};
+
+// Split a key like "a[b][c[]]" into ['a', '[b]', '[c[]]'] while preserving
+// qs parse semantics for depth/prototype guards.
+var splitKeyIntoSegments = function splitKeyIntoSegments(originalKey, options) {
+  var key = options.allowDots ? originalKey.replace(/\.([^.[]+)/g, '[$1]') : originalKey;
+
+  // depth <= 0 keeps the whole key as one segment
+  if (options.depth <= 0) {
+    if (!options.plainObjects && has.call(Object.prototype, key)) {
+      if (!options.allowPrototypes) {
+        return;
+      }
+    }
+    return [key];
+  }
+  var segments = [];
+
+  // parent before the first '[' (may be empty if key starts with '[')
+  var first = key.indexOf('[');
+  var parent = first >= 0 ? key.slice(0, first) : key;
+  if (parent) {
+    if (!options.plainObjects && has.call(Object.prototype, parent)) {
+      if (!options.allowPrototypes) {
+        return;
+      }
+    }
+    segments[segments.length] = parent;
+  }
+  var n = key.length;
+  var open = first;
+  var collected = 0;
+  while (open >= 0 && collected < options.depth) {
+    var level = 1;
+    var i = open + 1;
+    var close = -1;
+
+    // balance nested '[' and ']' inside this bracket group using a nesting level counter
+    while (i < n && close < 0) {
+      var cu = key.charCodeAt(i);
+      if (cu === 0x5B) {
+        // '['
+        level += 1;
+      } else if (cu === 0x5D) {
+        // ']'
+        level -= 1;
+        if (level === 0) {
+          close = i; // found matching close; loop will exit by condition
+        }
+      }
+      i += 1;
+    }
+    if (close < 0) {
+      // Unterminated group: wrap the raw remainder in one bracket pair so it stays
+      // a single literal segment (e.g. "[[]b" -> "[[]b]"); we do not infer missing ']'.
+      segments[segments.length] = '[' + key.slice(open) + ']';
+      return segments;
+    }
+    var seg = key.slice(open, close + 1);
+    // prototype guard for the content of this group
+    var content = seg.slice(1, -1);
+    if (!options.plainObjects && has.call(Object.prototype, content) && !options.allowPrototypes) {
+      return;
+    }
+    segments[segments.length] = seg;
+    collected += 1;
+
+    // find the next '[' after this balanced group
+    open = key.indexOf('[', close + 1);
+  }
+  if (open >= 0) {
+    if (options.strictDepth === true) {
+      throw new RangeError('Input depth exceeded depth option of ' + options.depth + ' and strictDepth is true');
+    }
+    segments[segments.length] = '[' + key.slice(open) + ']';
+  }
+  return segments;
+};
+var parseKeys = function parseQueryStringKeys(givenKey, val, options, valuesParsed) {
+  if (!givenKey) {
+    return;
+  }
+  var keys = splitKeyIntoSegments(givenKey, options);
+  if (!keys) {
+    return;
+  }
+  return parseObject(keys, val, options, valuesParsed);
+};
+var normalizeParseOptions = function normalizeParseOptions(opts) {
+  if (!opts) {
+    return defaults;
+  }
+  if (typeof opts.allowEmptyArrays !== 'undefined' && typeof opts.allowEmptyArrays !== 'boolean') {
+    throw new TypeError('`allowEmptyArrays` option can only be `true` or `false`, when provided');
+  }
+  if (typeof opts.decodeDotInKeys !== 'undefined' && typeof opts.decodeDotInKeys !== 'boolean') {
+    throw new TypeError('`decodeDotInKeys` option can only be `true` or `false`, when provided');
+  }
+  if (opts.decoder !== null && typeof opts.decoder !== 'undefined' && typeof opts.decoder !== 'function') {
+    throw new TypeError('Decoder has to be a function.');
+  }
+  if (typeof opts.charset !== 'undefined' && opts.charset !== 'utf-8' && opts.charset !== 'iso-8859-1') {
+    throw new TypeError('The charset option must be either utf-8, iso-8859-1, or undefined');
+  }
+  if (typeof opts.throwOnLimitExceeded !== 'undefined' && typeof opts.throwOnLimitExceeded !== 'boolean') {
+    throw new TypeError('`throwOnLimitExceeded` option must be a boolean');
+  }
+  var charset = typeof opts.charset === 'undefined' ? defaults.charset : opts.charset;
+  var duplicates = typeof opts.duplicates === 'undefined' ? defaults.duplicates : opts.duplicates;
+  if (duplicates !== 'combine' && duplicates !== 'first' && duplicates !== 'last') {
+    throw new TypeError('The duplicates option must be either combine, first, or last');
+  }
+  var allowDots = typeof opts.allowDots === 'undefined' ? opts.decodeDotInKeys === true ? true : defaults.allowDots : !!opts.allowDots;
+  return {
+    allowDots: allowDots,
+    allowEmptyArrays: typeof opts.allowEmptyArrays === 'boolean' ? !!opts.allowEmptyArrays : defaults.allowEmptyArrays,
+    allowPrototypes: typeof opts.allowPrototypes === 'boolean' ? opts.allowPrototypes : defaults.allowPrototypes,
+    allowSparse: typeof opts.allowSparse === 'boolean' ? opts.allowSparse : defaults.allowSparse,
+    arrayLimit: typeof opts.arrayLimit === 'number' ? opts.arrayLimit : defaults.arrayLimit,
+    charset: charset,
+    charsetSentinel: typeof opts.charsetSentinel === 'boolean' ? opts.charsetSentinel : defaults.charsetSentinel,
+    comma: typeof opts.comma === 'boolean' ? opts.comma : defaults.comma,
+    decodeDotInKeys: typeof opts.decodeDotInKeys === 'boolean' ? opts.decodeDotInKeys : defaults.decodeDotInKeys,
+    decoder: typeof opts.decoder === 'function' ? opts.decoder : defaults.decoder,
+    delimiter: typeof opts.delimiter === 'string' || utils.isRegExp(opts.delimiter) ? opts.delimiter : defaults.delimiter,
+    // eslint-disable-next-line no-implicit-coercion, no-extra-parens
+    depth: typeof opts.depth === 'number' || opts.depth === false ? +opts.depth : defaults.depth,
+    duplicates: duplicates,
+    ignoreQueryPrefix: opts.ignoreQueryPrefix === true,
+    interpretNumericEntities: typeof opts.interpretNumericEntities === 'boolean' ? opts.interpretNumericEntities : defaults.interpretNumericEntities,
+    parameterLimit: typeof opts.parameterLimit === 'number' ? opts.parameterLimit : defaults.parameterLimit,
+    parseArrays: opts.parseArrays !== false,
+    plainObjects: typeof opts.plainObjects === 'boolean' ? opts.plainObjects : defaults.plainObjects,
+    strictDepth: typeof opts.strictDepth === 'boolean' ? !!opts.strictDepth : defaults.strictDepth,
+    strictMerge: typeof opts.strictMerge === 'boolean' ? !!opts.strictMerge : defaults.strictMerge,
+    strictNullHandling: typeof opts.strictNullHandling === 'boolean' ? opts.strictNullHandling : defaults.strictNullHandling,
+    throwOnLimitExceeded: typeof opts.throwOnLimitExceeded === 'boolean' ? opts.throwOnLimitExceeded : false
+  };
+};
+module.exports = function (str, opts) {
+  var options = normalizeParseOptions(opts);
+  if (str === '' || str === null || typeof str === 'undefined') {
+    return options.plainObjects ? {
+      __proto__: null
+    } : {};
+  }
+  var tempObj = typeof str === 'string' ? parseValues(str, options) : str;
+  var obj = options.plainObjects ? {
+    __proto__: null
+  } : {};
+
+  // Iterate over the keys and setup the new object
+
+  var keys = Object.keys(tempObj);
+  for (var i = 0; i < keys.length; ++i) {
+    var key = keys[i];
+    var newObj = parseKeys(key, tempObj[key], options, typeof str === 'string');
+    obj = utils.merge(obj, newObj, options);
+  }
+  if (options.allowSparse === true) {
+    return obj;
+  }
+  return utils.compact(obj);
+};
+
+/***/ }),
+
+/***/ 3004:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+"use strict";
+
+
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+var getSideChannel = __nccwpck_require__(7890);
+var utils = __nccwpck_require__(4424);
+var formats = __nccwpck_require__(5117);
+var has = Object.prototype.hasOwnProperty;
+var arrayPrefixGenerators = {
+  brackets: function brackets(prefix) {
+    return prefix + '[]';
+  },
+  comma: 'comma',
+  indices: function indices(prefix, key) {
+    return prefix + '[' + key + ']';
+  },
+  repeat: function repeat(prefix) {
+    return prefix;
+  }
+};
+var isArray = Array.isArray;
+var push = Array.prototype.push;
+var pushToArray = function pushToArray(arr, valueOrArray) {
+  push.apply(arr, isArray(valueOrArray) ? valueOrArray : [valueOrArray]);
+};
+var toISO = Date.prototype.toISOString;
+var defaultFormat = formats['default'];
+var defaults = {
+  addQueryPrefix: false,
+  allowDots: false,
+  allowEmptyArrays: false,
+  arrayFormat: 'indices',
+  charset: 'utf-8',
+  charsetSentinel: false,
+  commaRoundTrip: false,
+  delimiter: '&',
+  depth: Infinity,
+  encode: true,
+  encodeDotInKeys: false,
+  encoder: utils.encode,
+  encodeValuesOnly: false,
+  filter: void undefined,
+  format: defaultFormat,
+  formatter: formats.formatters[defaultFormat],
+  // deprecated
+  indices: false,
+  serializeDate: function serializeDate(date) {
+    return toISO.call(date);
+  },
+  skipNulls: false,
+  strictNullHandling: false
+};
+var isNonNullishPrimitive = function isNonNullishPrimitive(v) {
+  return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || _typeof(v) === 'symbol' || typeof v === 'bigint';
+};
+var sentinel = {};
+var stringify = function stringify(object, prefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, sideChannel, depth, currentDepth) {
+  var obj = object;
+  if (currentDepth > depth) {
+    throw new RangeError('Input depth exceeded depth option of ' + depth);
+  }
+  var tmpSc = sideChannel;
+  var step = 0;
+  var findFlag = false;
+  while ((tmpSc = tmpSc.get(sentinel)) !== void undefined && !findFlag) {
+    // Where object last appeared in the ref tree
+    var pos = tmpSc.get(object);
+    step += 1;
+    if (typeof pos !== 'undefined') {
+      if (pos === step) {
+        throw new RangeError('Cyclic object value');
+      } else {
+        findFlag = true; // Break while
+      }
+    }
+    if (typeof tmpSc.get(sentinel) === 'undefined') {
+      step = 0;
+    }
+  }
+  obj = typeof filter === 'function' ? filter(prefix, obj) : obj;
+  if (obj instanceof Date) {
+    obj = serializeDate(obj);
+  } else if (generateArrayPrefix === 'comma' && isArray(obj)) {
+    obj = utils.maybeMap(obj, function (value) {
+      if (value instanceof Date) {
+        return serializeDate(value);
+      }
+      return value;
+    });
+  }
+  if (obj === null) {
+    if (strictNullHandling) {
+      return formatter(encoder && !encodeValuesOnly ? encoder(prefix, defaults.encoder, charset, 'key', format) : prefix);
+    }
+    obj = '';
+  }
+  if (isNonNullishPrimitive(obj) || utils.isBuffer(obj)) {
+    if (encoder) {
+      var keyValue = encodeValuesOnly ? prefix : encoder(prefix, defaults.encoder, charset, 'key', format);
+      return [formatter(keyValue) + '=' + formatter(encoder(obj, defaults.encoder, charset, 'value', format))];
+    }
+    return [formatter(prefix) + '=' + formatter(String(obj))];
+  }
+  var values = [];
+  if (typeof obj === 'undefined') {
+    return values;
+  }
+  var objKeys;
+  if (generateArrayPrefix === 'comma' && isArray(obj)) {
+    // we need to join elements in
+    if (encodeValuesOnly && encoder) {
+      obj = utils.maybeMap(obj, function (v) {
+        return v == null ? v : encoder(v);
+      });
+    }
+    objKeys = [{
+      value: obj.length > 0 ? obj.join(',') || null : void undefined
+    }];
+  } else if (isArray(filter)) {
+    objKeys = filter;
+  } else {
+    var keys = Object.keys(obj);
+    objKeys = sort ? keys.sort(sort) : keys;
+  }
+  var encodedPrefix = encodeDotInKeys ? String(prefix).replace(/\./g, '%2E') : String(prefix);
+  var adjustedPrefix = commaRoundTrip && isArray(obj) && obj.length === 1 ? encodedPrefix + '[]' : encodedPrefix;
+  if (allowEmptyArrays && isArray(obj) && obj.length === 0 && Object.keys(obj).length === 0) {
+    return adjustedPrefix + '[]';
+  }
+  for (var j = 0; j < objKeys.length; ++j) {
+    var key = objKeys[j];
+    var value = _typeof(key) === 'object' && key && typeof key.value !== 'undefined' ? key.value : obj[key];
+    if (skipNulls && value === null) {
+      continue;
+    }
+    var encodedKey = allowDots && encodeDotInKeys ? String(key).replace(/\./g, '%2E') : String(key);
+    var keyPrefix = isArray(obj) ? typeof generateArrayPrefix === 'function' ? generateArrayPrefix(adjustedPrefix, encodedKey) : adjustedPrefix : adjustedPrefix + (allowDots ? '.' + encodedKey : '[' + encodedKey + ']');
+    sideChannel.set(object, step);
+    var valueSideChannel = getSideChannel();
+    valueSideChannel.set(sentinel, sideChannel);
+    pushToArray(values, stringify(value, keyPrefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, generateArrayPrefix === 'comma' && encodeValuesOnly && isArray(obj) ? null : encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, valueSideChannel, depth, currentDepth + 1));
+  }
+  return values;
+};
+var normalizeStringifyOptions = function normalizeStringifyOptions(opts) {
+  if (!opts) {
+    return defaults;
+  }
+  if (typeof opts.allowEmptyArrays !== 'undefined' && typeof opts.allowEmptyArrays !== 'boolean') {
+    throw new TypeError('`allowEmptyArrays` option can only be `true` or `false`, when provided');
+  }
+  if (typeof opts.encodeDotInKeys !== 'undefined' && typeof opts.encodeDotInKeys !== 'boolean') {
+    throw new TypeError('`encodeDotInKeys` option can only be `true` or `false`, when provided');
+  }
+  if (opts.encoder !== null && typeof opts.encoder !== 'undefined' && typeof opts.encoder !== 'function') {
+    throw new TypeError('Encoder has to be a function.');
+  }
+  var charset = opts.charset || defaults.charset;
+  if (typeof opts.charset !== 'undefined' && opts.charset !== 'utf-8' && opts.charset !== 'iso-8859-1') {
+    throw new TypeError('The charset option must be either utf-8, iso-8859-1, or undefined');
+  }
+  var format = formats['default'];
+  if (typeof opts.format !== 'undefined') {
+    if (!has.call(formats.formatters, opts.format)) {
+      throw new TypeError('Unknown format option provided.');
+    }
+    format = opts.format;
+  }
+  var formatter = formats.formatters[format];
+  var filter = defaults.filter;
+  if (typeof opts.filter === 'function' || isArray(opts.filter)) {
+    filter = opts.filter;
+  }
+  var arrayFormat;
+  if (opts.arrayFormat in arrayPrefixGenerators) {
+    arrayFormat = opts.arrayFormat;
+  } else if ('indices' in opts) {
+    arrayFormat = opts.indices ? 'indices' : 'repeat';
+  } else {
+    arrayFormat = defaults.arrayFormat;
+  }
+  if ('commaRoundTrip' in opts && typeof opts.commaRoundTrip !== 'boolean') {
+    throw new TypeError('`commaRoundTrip` must be a boolean, or absent');
+  }
+  var allowDots = typeof opts.allowDots === 'undefined' ? opts.encodeDotInKeys === true ? true : defaults.allowDots : !!opts.allowDots;
+  return {
+    addQueryPrefix: typeof opts.addQueryPrefix === 'boolean' ? opts.addQueryPrefix : defaults.addQueryPrefix,
+    allowDots: allowDots,
+    allowEmptyArrays: typeof opts.allowEmptyArrays === 'boolean' ? !!opts.allowEmptyArrays : defaults.allowEmptyArrays,
+    arrayFormat: arrayFormat,
+    charset: charset,
+    charsetSentinel: typeof opts.charsetSentinel === 'boolean' ? opts.charsetSentinel : defaults.charsetSentinel,
+    commaRoundTrip: !!opts.commaRoundTrip,
+    delimiter: typeof opts.delimiter === 'undefined' ? defaults.delimiter : opts.delimiter,
+    depth: typeof opts.depth === 'number' ? opts.depth : defaults.depth,
+    encode: typeof opts.encode === 'boolean' ? opts.encode : defaults.encode,
+    encodeDotInKeys: typeof opts.encodeDotInKeys === 'boolean' ? opts.encodeDotInKeys : defaults.encodeDotInKeys,
+    encoder: typeof opts.encoder === 'function' ? opts.encoder : defaults.encoder,
+    encodeValuesOnly: typeof opts.encodeValuesOnly === 'boolean' ? opts.encodeValuesOnly : defaults.encodeValuesOnly,
+    filter: filter,
+    format: format,
+    formatter: formatter,
+    serializeDate: typeof opts.serializeDate === 'function' ? opts.serializeDate : defaults.serializeDate,
+    skipNulls: typeof opts.skipNulls === 'boolean' ? opts.skipNulls : defaults.skipNulls,
+    sort: typeof opts.sort === 'function' ? opts.sort : null,
+    strictNullHandling: typeof opts.strictNullHandling === 'boolean' ? opts.strictNullHandling : defaults.strictNullHandling
+  };
+};
+module.exports = function (object, opts) {
+  var obj = object;
+  var options = normalizeStringifyOptions(opts);
+  var objKeys;
+  var filter;
+  if (typeof options.filter === 'function') {
+    filter = options.filter;
+    obj = filter('', obj);
+  } else if (isArray(options.filter)) {
+    filter = options.filter;
+    objKeys = filter;
+  }
+  var keys = [];
+  if (_typeof(obj) !== 'object' || obj === null) {
+    return '';
+  }
+  var generateArrayPrefix = arrayPrefixGenerators[options.arrayFormat];
+  var commaRoundTrip = generateArrayPrefix === 'comma' && options.commaRoundTrip;
+  if (!objKeys) {
+    objKeys = Object.keys(obj);
+  }
+  if (options.sort) {
+    objKeys.sort(options.sort);
+  }
+  var sideChannel = getSideChannel();
+  for (var i = 0; i < objKeys.length; ++i) {
+    var key = objKeys[i];
+    if (typeof key === 'undefined' || key === null) {
+      continue;
+    }
+    var value = obj[key];
+    if (options.skipNulls && value === null) {
+      continue;
+    }
+    var encodedKey = options.encodeDotInKeys ? String(key).replace(/\./g, '%2E') : String(key);
+    pushToArray(keys, stringify(value, encodedKey, generateArrayPrefix, commaRoundTrip, options.allowEmptyArrays, options.strictNullHandling, options.skipNulls, options.encodeDotInKeys, options.encode ? options.encoder : null, options.filter, options.sort, options.allowDots, options.serializeDate, options.format, options.formatter, options.encodeValuesOnly, options.charset, sideChannel, options.depth, 0));
+  }
+  var joined = keys.join(options.delimiter);
+  var prefix = options.addQueryPrefix === true ? '?' : '';
+  if (options.charsetSentinel) {
+    if (options.charset === 'iso-8859-1') {
+      // encodeURIComponent('&#10003;'), the "numeric entity" representation of a checkmark
+      prefix += 'utf8=%26%2310003%3B' + options.delimiter;
+    } else {
+      // encodeURIComponent('✓')
+      prefix += 'utf8=%E2%9C%93' + options.delimiter;
+    }
+  }
+  return joined.length > 0 ? prefix + joined : '';
+};
+
+/***/ }),
+
+/***/ 4424:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+"use strict";
+
+
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+var formats = __nccwpck_require__(5117);
+var getSideChannel = __nccwpck_require__(7890);
+var defineProperty = __nccwpck_require__(7225);
+var has = Object.prototype.hasOwnProperty;
+var isArray = Array.isArray;
+
+// Track objects created from arrayLimit overflow using side-channel
+// Stores the current max numeric index for O(1) lookup
+var overflowChannel = getSideChannel();
+var markOverflow = function markOverflow(obj, maxIndex) {
+  overflowChannel.set(obj, maxIndex);
+  return obj;
+};
+var isOverflow = function isOverflow(obj) {
+  return overflowChannel.has(obj);
+};
+var getMaxIndex = function getMaxIndex(obj) {
+  return overflowChannel.get(obj);
+};
+var setMaxIndex = function setMaxIndex(obj, maxIndex) {
+  overflowChannel.set(obj, maxIndex);
+};
+var hexTable = function () {
+  var array = [];
+  for (var i = 0; i < 256; ++i) {
+    array[array.length] = '%' + ((i < 16 ? '0' : '') + i.toString(16)).toUpperCase();
+  }
+  return array;
+}();
+var compactQueue = function compactQueue(queue) {
+  while (queue.length > 1) {
+    var item = queue.pop();
+    var obj = item.obj[item.prop];
+    if (isArray(obj)) {
+      var compacted = [];
+      for (var j = 0; j < obj.length; ++j) {
+        if (typeof obj[j] !== 'undefined') {
+          compacted[compacted.length] = obj[j];
+        }
+      }
+      item.obj[item.prop] = compacted;
+    }
+  }
+};
+var arrayToObject = function arrayToObject(source, options) {
+  var obj = options && options.plainObjects ? {
+    __proto__: null
+  } : {};
+  for (var i = 0; i < source.length; ++i) {
+    if (typeof source[i] !== 'undefined') {
+      obj[i] = source[i];
+    }
+  }
+  return obj;
+};
+var setProperty = function setProperty(obj, key, value) {
+  if (key === '__proto__' && defineProperty) {
+    defineProperty(obj, key, {
+      configurable: true,
+      enumerable: true,
+      value: value,
+      writable: true
+    });
+  } else {
+    obj[key] = value;
+  }
+};
+var merge = function merge(target, source, options) {
+  /* eslint no-param-reassign: 0 */
+  if (!source) {
+    return target;
+  }
+  if (_typeof(source) !== 'object' && typeof source !== 'function') {
+    if (isArray(target)) {
+      var nextIndex = target.length;
+      if (options && typeof options.arrayLimit === 'number' && nextIndex >= options.arrayLimit) {
+        if (options.throwOnLimitExceeded) {
+          throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+        }
+        return markOverflow(arrayToObject(target.concat(source), options), nextIndex);
+      }
+      target[nextIndex] = source;
+    } else if (target && _typeof(target) === 'object') {
+      if (isOverflow(target)) {
+        // Add at next numeric index for overflow objects
+        var newIndex = getMaxIndex(target) + 1;
+        target[newIndex] = source;
+        setMaxIndex(target, newIndex);
+      } else if (options && options.strictMerge) {
+        return [target, source];
+      } else if (options && (options.plainObjects || options.allowPrototypes) || !has.call(Object.prototype, source)) {
+        target[source] = true;
+      }
+    } else {
+      return [target, source];
+    }
+    return target;
+  }
+  if (!target || _typeof(target) !== 'object') {
+    if (isOverflow(source)) {
+      // Create new object with target at 0, source values shifted by 1
+      var sourceKeys = Object.keys(source);
+      var result = options && options.plainObjects ? {
+        __proto__: null,
+        0: target
+      } : {
+        0: target
+      };
+      for (var m = 0; m < sourceKeys.length; m++) {
+        var oldKey = parseInt(sourceKeys[m], 10);
+        result[oldKey + 1] = source[sourceKeys[m]];
+      }
+      return markOverflow(result, getMaxIndex(source) + 1);
+    }
+    var combined = [target].concat(source);
+    if (options && typeof options.arrayLimit === 'number' && combined.length > options.arrayLimit) {
+      if (options.throwOnLimitExceeded) {
+        throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+      }
+      return markOverflow(arrayToObject(combined, options), combined.length - 1);
+    }
+    return combined;
+  }
+  var mergeTarget = target;
+  if (isArray(target) && !isArray(source)) {
+    mergeTarget = arrayToObject(target, options);
+  }
+  if (isArray(target) && isArray(source)) {
+    source.forEach(function (item, i) {
+      if (has.call(target, i)) {
+        var targetItem = target[i];
+        if (targetItem && _typeof(targetItem) === 'object' && item && _typeof(item) === 'object') {
+          target[i] = merge(targetItem, item, options);
+        } else {
+          target[target.length] = item;
+        }
+      } else {
+        target[i] = item;
+      }
+    });
+    if (options && typeof options.arrayLimit === 'number' && target.length > options.arrayLimit) {
+      if (options.throwOnLimitExceeded) {
+        throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+      }
+      return markOverflow(arrayToObject(target, options), target.length - 1);
+    }
+    return target;
+  }
+  return Object.keys(source).reduce(function (acc, key) {
+    var value = source[key];
+    if (has.call(acc, key)) {
+      setProperty(acc, key, merge(acc[key], value, options));
+    } else {
+      setProperty(acc, key, value);
+    }
+    if (isOverflow(source) && !isOverflow(acc)) {
+      markOverflow(acc, getMaxIndex(source));
+    }
+    if (isOverflow(acc)) {
+      var keyNum = parseInt(key, 10);
+      if (String(keyNum) === key && keyNum >= 0 && keyNum > getMaxIndex(acc)) {
+        setMaxIndex(acc, keyNum);
+      }
+    }
+    return acc;
+  }, mergeTarget);
+};
+var assign = function assignSingleSource(target, source) {
+  return Object.keys(source).reduce(function (acc, key) {
+    setProperty(acc, key, source[key]);
+    return acc;
+  }, target);
+};
+var decode = function decode(str, defaultDecoder, charset) {
+  var strWithoutPlus = str.replace(/\+/g, ' ');
+  if (charset === 'iso-8859-1') {
+    // unescape never throws, no try...catch needed:
+    return strWithoutPlus.replace(/%[0-9a-f]{2}/gi, unescape);
+  }
+  // utf-8
+  try {
+    return decodeURIComponent(strWithoutPlus);
+  } catch (e) {
+    return strWithoutPlus;
+  }
+};
+var limit = 1024;
+
+/* eslint operator-linebreak: [2, "before"] */
+
+var encode = function encode(str, defaultEncoder, charset, kind, format) {
+  // This code was originally written by Brian White (mscdex) for the io.js core querystring library.
+  // It has been adapted here for stricter adherence to RFC 3986
+  if (str.length === 0) {
+    return str;
+  }
+  var string = str;
+  if (_typeof(str) === 'symbol') {
+    string = Symbol.prototype.toString.call(str);
+  } else if (typeof str !== 'string') {
+    string = String(str);
+  }
+  if (charset === 'iso-8859-1') {
+    return escape(string).replace(/%u[0-9a-f]{4}/gi, function ($0) {
+      return '%26%23' + parseInt($0.slice(2), 16) + '%3B';
+    });
+  }
+  var out = '';
+  for (var j = 0; j < string.length; j += limit) {
+    var segment = string.length >= limit ? string.slice(j, j + limit) : string;
+    if (j + limit < string.length) {
+      var last = segment.charCodeAt(segment.length - 1);
+      if (last >= 0xD800 && last <= 0xDBFF) {
+        segment = segment.slice(0, -1);
+        j -= 1;
+      }
+    }
+    var arr = [];
+    for (var i = 0; i < segment.length; ++i) {
+      var c = segment.charCodeAt(i);
+      if (c === 0x2D // -
+      || c === 0x2E // .
+      || c === 0x5F // _
+      || c === 0x7E // ~
+      || c >= 0x30 && c <= 0x39 // 0-9
+      || c >= 0x41 && c <= 0x5A // a-z
+      || c >= 0x61 && c <= 0x7A // A-Z
+      || format === formats.RFC1738 && (c === 0x28 || c === 0x29) // ( )
+      ) {
+        arr[arr.length] = segment.charAt(i);
+        continue;
+      }
+      if (c < 0x80) {
+        arr[arr.length] = hexTable[c];
+        continue;
+      }
+      if (c < 0x800) {
+        arr[arr.length] = hexTable[0xC0 | c >> 6] + hexTable[0x80 | c & 0x3F];
+        continue;
+      }
+      if (c < 0xD800 || c >= 0xE000) {
+        arr[arr.length] = hexTable[0xE0 | c >> 12] + hexTable[0x80 | c >> 6 & 0x3F] + hexTable[0x80 | c & 0x3F];
+        continue;
+      }
+      i += 1;
+      c = 0x10000 + ((c & 0x3FF) << 10 | segment.charCodeAt(i) & 0x3FF);
+      arr[arr.length] = hexTable[0xF0 | c >> 18] + hexTable[0x80 | c >> 12 & 0x3F] + hexTable[0x80 | c >> 6 & 0x3F] + hexTable[0x80 | c & 0x3F];
+    }
+    out += arr.join('');
+  }
+  return out;
+};
+var compact = function compact(value) {
+  var queue = [{
+    obj: {
+      o: value
+    },
+    prop: 'o'
+  }];
+  var refs = getSideChannel();
+  for (var i = 0; i < queue.length; ++i) {
+    var item = queue[i];
+    var obj = item.obj[item.prop];
+    var keys = Object.keys(obj);
+    for (var j = 0; j < keys.length; ++j) {
+      var key = keys[j];
+      var val = obj[key];
+      if (_typeof(val) === 'object' && val !== null && !refs.has(val)) {
+        queue[queue.length] = {
+          obj: obj,
+          prop: key
+        };
+        refs.set(val, true);
+      }
+    }
+  }
+  compactQueue(queue);
+  return value;
+};
+var isRegExp = function isRegExp(obj) {
+  return Object.prototype.toString.call(obj) === '[object RegExp]';
+};
+var isBuffer = function isBuffer(obj) {
+  if (!obj || _typeof(obj) !== 'object') {
+    return false;
+  }
+  return !!(obj.constructor && typeof obj.constructor.isBuffer === 'function' && obj.constructor.isBuffer(obj));
+};
+var combine = function combine(a, b, arrayLimit, plainObjects, throwOnLimitExceeded) {
+  // If 'a' is already an overflow object, add to it
+  if (isOverflow(a)) {
+    if (throwOnLimitExceeded) {
+      throw new RangeError('Array limit exceeded. Only ' + arrayLimit + ' element' + (arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+    }
+    // spread `b` one level, matching the `[].concat(a, b)` used below, so a
+    // collection appended to an already-overflowed object is flattened
+    // rather than nested under a single index
+    var bValues = isArray(b) ? b : [b];
+    var newIndex = getMaxIndex(a);
+    for (var i = 0; i < bValues.length; ++i) {
+      newIndex += 1;
+      a[newIndex] = bValues[i];
+    }
+    setMaxIndex(a, newIndex);
+    return a;
+  }
+  var result = [].concat(a, b);
+  if (result.length > arrayLimit) {
+    if (throwOnLimitExceeded) {
+      throw new RangeError('Array limit exceeded. Only ' + arrayLimit + ' element' + (arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
+    }
+    return markOverflow(arrayToObject(result, {
+      plainObjects: plainObjects
+    }), result.length - 1);
+  }
+  return result;
+};
+var maybeMap = function maybeMap(val, fn) {
+  if (isArray(val)) {
+    var mapped = [];
+    for (var i = 0; i < val.length; i += 1) {
+      mapped[mapped.length] = fn(val[i]);
+    }
+    return mapped;
+  }
+  return fn(val);
+};
+module.exports = {
+  arrayToObject: arrayToObject,
+  assign: assign,
+  combine: combine,
+  compact: compact,
+  decode: decode,
+  encode: encode,
+  isBuffer: isBuffer,
+  isOverflow: isOverflow,
+  isRegExp: isRegExp,
+  markOverflow: markOverflow,
+  maybeMap: maybeMap,
+  merge: merge
+};
 
 /***/ }),
 
@@ -52617,17 +53606,17 @@ module.exports.prepare = prepare;
 
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
-function _inherits(t, r) { if ("function" != typeof r && null !== r) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(r && r.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), r && _setPrototypeOf(t, r); }
-function _callSuper(e, c, p) { return c = _getPrototypeOf(c), _possibleConstructorReturn(e, _isNativeReflectConstruct() ? Reflect.construct(c, p || [], _getPrototypeOf(e).constructor) : c.apply(e, p)); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _inherits(t, e) { if ("function" != typeof e && null !== e) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(e && e.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), e && _setPrototypeOf(t, e); }
+function _callSuper(t, o, e) { return o = _getPrototypeOf(o), _possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], _getPrototypeOf(t).constructor) : o.apply(t, e)); }
 function _possibleConstructorReturn(t, e) { if (e && ("object" == _typeof(e) || "function" == typeof e)) return e; if (void 0 !== e) throw new TypeError("Derived constructors may only return object or undefined"); return _assertThisInitialized(t); }
 function _assertThisInitialized(e) { if (void 0 === e) throw new ReferenceError("this hasn't been initialised - super() hasn't been called"); return e; }
-function _wrapNativeSuper(p) { var n = "function" == typeof Map ? new Map() : void 0; return _wrapNativeSuper = function _wrapNativeSuper(p) { if (null === p || !_isNativeFunction(p)) return p; if ("function" != typeof p) throw new TypeError("Super expression must either be null or a function"); if (void 0 !== n) { if (n.has(p)) return n.get(p); n.set(p, Wrapper); } function Wrapper() { return _construct(p, arguments, _getPrototypeOf(this).constructor); } return Wrapper.prototype = Object.create(p.prototype, { constructor: { value: Wrapper, enumerable: !1, writable: !0, configurable: !0 } }), _setPrototypeOf(Wrapper, p); }, _wrapNativeSuper(p); }
-function _construct(e, o, p) { if (_isNativeReflectConstruct()) return Reflect.construct.apply(null, arguments); var n = [null]; n.push.apply(n, o); var l = new (e.bind.apply(e, n))(); return p && _setPrototypeOf(l, p.prototype), l; }
+function _wrapNativeSuper(t) { var r = "function" == typeof Map ? new Map() : void 0; return _wrapNativeSuper = function _wrapNativeSuper(t) { if (null === t || !_isNativeFunction(t)) return t; if ("function" != typeof t) throw new TypeError("Super expression must either be null or a function"); if (void 0 !== r) { if (r.has(t)) return r.get(t); r.set(t, Wrapper); } function Wrapper() { return _construct(t, arguments, _getPrototypeOf(this).constructor); } return Wrapper.prototype = Object.create(t.prototype, { constructor: { value: Wrapper, enumerable: !1, writable: !0, configurable: !0 } }), _setPrototypeOf(Wrapper, t); }, _wrapNativeSuper(t); }
+function _construct(t, e, r) { if (_isNativeReflectConstruct()) return Reflect.construct.apply(null, arguments); var o = [null]; o.push.apply(o, e); var p = new (t.bind.apply(t, o))(); return r && _setPrototypeOf(p, r.prototype), p; }
 function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function _isNativeReflectConstruct() { return !!t; })(); }
 function _isNativeFunction(t) { try { return -1 !== Function.toString.call(t).indexOf("[native code]"); } catch (n) { return "function" == typeof t; } }
 function _setPrototypeOf(t, e) { return _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function (t, e) { return t.__proto__ = e, t; }, _setPrototypeOf(t, e); }
@@ -55549,20 +56538,24 @@ module.exports = encodeUrl;
 /**
  * RegExp to match non-URL code points, *after* encoding (i.e. not including "%")
  * and including invalid escape sequences.
- * Group up to 1024 character and percent runs per replacement to reduce calls
- * to encodeURI while bounding RegExp stack use. Character runs stay intact so
- * surrogate pairs are never split between replacements.
  * @private
  */
 
-var ENCODE_CHARS_REGEXP = /(?:[^\x21\x23-\x3B\x3D\x3F-\x5F\x61-\x7A\x7C\x7E]+|%+(?![0-9A-Fa-f]{2})){1,1024}/g;
+var ENCODE_CHARS_REGEXP = /(?:[^\x21\x23-\x3B\x3D\x3F-\x5F\x61-\x7A\x7C\x7E]|%(?:[^0-9A-Fa-f]|[0-9A-Fa-f][^0-9A-Fa-f]|$))+/g;
 
 /**
- * RegExp to match surrogate pairs and unpaired surrogates.
+ * RegExp to match unmatched surrogate pair.
  * @private
  */
 
-var SURROGATE_REGEXP = /([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]/g;
+var UNMATCHED_SURROGATE_PAIR_REGEXP = /(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]|[\uD800-\uDBFF]([^\uDC00-\uDFFF]|$)/g;
+
+/**
+ * String to replace unmatched surrogate pair with.
+ * @private
+ */
+
+var UNMATCHED_SURROGATE_PAIR_REPLACE = '$1\uFFFD$2';
 
 /**
  * Encode a URL to a percent-encoded form, excluding already-encoded sequences.
@@ -55583,9 +56576,7 @@ var SURROGATE_REGEXP = /([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]/g;
  */
 
 function encodeUrl(url) {
-  return String(url).replace(SURROGATE_REGEXP, function (_, pair) {
-    return pair || '\uFFFD';
-  }).replace(ENCODE_CHARS_REGEXP, encodeURI);
+  return String(url).replace(UNMATCHED_SURROGATE_PAIR_REGEXP, UNMATCHED_SURROGATE_PAIR_REPLACE).replace(ENCODE_CHARS_REGEXP, encodeURI);
 }
 
 /***/ }),
@@ -57190,8 +58181,8 @@ defineGetter(req, 'fresh', function () {
   var res = this.res;
   var status = res.statusCode;
 
-  // GET, HEAD, or QUERY for weak freshness validation only
-  if ('GET' !== method && 'HEAD' !== method && 'QUERY' !== method) return false;
+  // GET or HEAD for weak freshness validation only
+  if ('GET' !== method && 'HEAD' !== method) return false;
 
   // 2xx or 304 as per rfc2616 14.26
   if (status >= 200 && status < 300 || 304 === status) {
@@ -57272,7 +58263,7 @@ var encodeUrl = __nccwpck_require__(2918);
 var escapeHtml = __nccwpck_require__(7770);
 var http = __nccwpck_require__(8611);
 var isAbsolute = (__nccwpck_require__(9216).isAbsolute);
-var onFinished = __nccwpck_require__(2446);
+var onFinished = __nccwpck_require__(5507);
 var path = __nccwpck_require__(6928);
 var statuses = __nccwpck_require__(2121);
 var merge = __nccwpck_require__(9417);
@@ -59861,7 +60852,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
 var debug = __nccwpck_require__(9479)('finalhandler');
 var encodeUrl = __nccwpck_require__(2918);
 var escapeHtml = __nccwpck_require__(7770);
-var onFinished = __nccwpck_require__(2446);
+var onFinished = __nccwpck_require__(5507);
 var parseUrl = __nccwpck_require__(8683);
 var statuses = __nccwpck_require__(2121);
 var unpipe = __nccwpck_require__(6432);
@@ -65364,12 +66355,12 @@ Negotiator.prototype.charset = function charset(available) {
 Negotiator.prototype.charsets = function charsets(available) {
   return preferredCharsets(this.request.headers['accept-charset'], available);
 };
-Negotiator.prototype.encoding = function encoding(available, preferred) {
-  var set = this.encodings(available, preferred);
+Negotiator.prototype.encoding = function encoding(available) {
+  var set = this.encodings(available);
   return set && set[0];
 };
-Negotiator.prototype.encodings = function encodings(available, preferred) {
-  return preferredEncodings(this.request.headers['accept-encoding'], available, preferred);
+Negotiator.prototype.encodings = function encodings(available) {
+  return preferredEncodings(this.request.headers['accept-encoding'], available);
 };
 Negotiator.prototype.language = function language(available) {
   var set = this.languages(available);
@@ -65659,7 +66650,6 @@ function parseEncoding(str, i) {
 
 function getEncodingPriority(encoding, accepted, index) {
   var priority = {
-    encoding: encoding,
     o: -1,
     q: 0,
     s: 0
@@ -65686,7 +66676,6 @@ function specify(encoding, spec, index) {
     return null;
   }
   return {
-    encoding: encoding,
     i: index,
     o: spec.i,
     q: spec.q,
@@ -65700,33 +66689,18 @@ function specify(encoding, spec, index) {
  * @public
  */
 
-function preferredEncodings(accept, provided, preferred) {
+function preferredEncodings(accept, provided) {
   var accepts = parseAcceptEncoding(accept || '');
-  var comparator = preferred ? function comparator(a, b) {
-    if (a.q !== b.q) {
-      return b.q - a.q; // higher quality first
-    }
-    var aPreferred = preferred.indexOf(a.encoding);
-    var bPreferred = preferred.indexOf(b.encoding);
-    if (aPreferred === -1 && bPreferred === -1) {
-      // consider the original specifity/order
-      return b.s - a.s || a.o - b.o || a.i - b.i;
-    }
-    if (aPreferred !== -1 && bPreferred !== -1) {
-      return aPreferred - bPreferred; // consider the preferred order
-    }
-    return aPreferred === -1 ? 1 : -1; // preferred first
-  } : compareSpecs;
   if (!provided) {
     // sorted list of all encodings
-    return accepts.filter(isQuality).sort(comparator).map(getFullEncoding);
+    return accepts.filter(isQuality).sort(compareSpecs).map(getFullEncoding);
   }
   var priorities = provided.map(function getPriority(type, index) {
     return getEncodingPriority(type, accepts, index);
   });
 
   // sorted list of accepted encodings
-  return priorities.filter(isQuality).sort(comparator).map(function getEncoding(priority) {
+  return priorities.filter(isQuality).sort(compareSpecs).map(function getEncoding(priority) {
     return provided[priorities.indexOf(priority)];
   });
 }
@@ -65737,7 +66711,7 @@ function preferredEncodings(accept, provided, preferred) {
  */
 
 function compareSpecs(a, b) {
-  return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i;
+  return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i || 0;
 }
 
 /**
@@ -65968,7 +66942,7 @@ var simpleMediaTypeRegExp = /^\s*([^\s\/;]+)\/([^;\s]+)\s*(?:;(.*))?$/;
  */
 
 function parseAccept(accept) {
-  var accepts = splitQuoted(accept, ',');
+  var accepts = splitMediaTypes(accept);
   for (var i = 0, j = 0; i < accepts.length; i++) {
     var mediaType = parseMediaType(accepts[i].trim(), i);
     if (mediaType) {
@@ -66001,7 +66975,7 @@ function parseMediaType(str, i) {
       var val = pair[1];
 
       // get the value, unwrapping quotes
-      var value = val && val[0] === '"' && val[val.length - 1] === '"' ? val.slice(1, -1) : val;
+      var value = val && val[0] === '"' && val[val.length - 1] === '"' ? val.substr(1, val.length - 2) : val;
       if (key === 'q') {
         q = parseFloat(value);
         break;
@@ -66129,6 +67103,21 @@ function isQuality(spec) {
 }
 
 /**
+ * Count the number of quotes in a string.
+ * @private
+ */
+
+function quoteCount(string) {
+  var count = 0;
+  var index = 0;
+  while ((index = string.indexOf('"', index)) !== -1) {
+    count++;
+    index++;
+  }
+  return count;
+}
+
+/**
  * Split a key value pair.
  * @private
  */
@@ -66140,39 +67129,30 @@ function splitKeyValuePair(str) {
   if (index === -1) {
     key = str;
   } else {
-    key = str.slice(0, index);
-    val = str.slice(index + 1);
+    key = str.substr(0, index);
+    val = str.substr(index + 1);
   }
   return [key, val];
 }
 
 /**
- * Split a string at delimiters outside double quotes.
+ * Split an Accept header into media types.
  * @private
  */
 
-function splitQuoted(str, delimiter) {
-  var quote = str.indexOf('"');
-  if (quote === -1) {
-    return str.split(delimiter);
-  }
-  var parts = [];
-  var start = 0;
-  var end = str.indexOf(delimiter);
-  while (end !== -1) {
-    if (quote !== -1 && quote < end) {
-      var close = str.indexOf('"', quote + 1);
-      if (close === -1) break;
-      quote = str.indexOf('"', close + 1);
-      if (end < close) end = str.indexOf(delimiter, close + 1);
+function splitMediaTypes(accept) {
+  var accepts = accept.split(',');
+  for (var i = 1, j = 0; i < accepts.length; i++) {
+    if (quoteCount(accepts[j]) % 2 == 0) {
+      accepts[++j] = accepts[i];
     } else {
-      parts.push(str.slice(start, end));
-      start = end + 1;
-      end = str.indexOf(delimiter, start);
+      accepts[j] += ',' + accepts[i];
     }
   }
-  parts.push(str.slice(start));
-  return parts;
+
+  // trim accepts
+  accepts.length = j + 1;
+  return accepts;
 }
 
 /**
@@ -66181,7 +67161,17 @@ function splitQuoted(str, delimiter) {
  */
 
 function splitParameters(str) {
-  var parameters = splitQuoted(str, ';');
+  var parameters = str.split(';');
+  for (var i = 1, j = 0; i < parameters.length; i++) {
+    if (quoteCount(parameters[j]) % 2 == 0) {
+      parameters[++j] = parameters[i];
+    } else {
+      parameters[j] += ';' + parameters[i];
+    }
+  }
+
+  // trim parameters
+  parameters.length = j + 1;
   for (var i = 0; i < parameters.length; i++) {
     parameters[i] = parameters[i].trim();
   }
@@ -69195,10 +70185,6 @@ function decrypt_aes_cbc_sha1(record, s) {
   } else {
     // TLS 1.1+ use an explicit IV every time to protect against CBC attacks
     // that is appended to the record fragment
-    if (record.fragment.length() < 16) {
-      // too short to hold the IV, fail like any other bad record
-      return false;
-    }
     iv = record.fragment.getBytes(16);
   }
   s.cipherState.init = true;
@@ -69952,15 +70938,9 @@ function _fromDer(bytes, remaining, depth, options) {
         var subOptions = {
           // enforce strict mode to avoid parsing ASN.1 from plain data
           strict: true,
-          // only decode one level of BIT STRINGs, nested decoding has
-          // quadratic cost due to copies for change detection
-          decodeBitStrings: false,
-          maxDepth: options.maxDepth
+          decodeBitStrings: true
         };
-        // bound the child by the BIT STRING's contents (after the unused
-        // bits octet); bounding it by the parent's remaining bytes let every
-        // BIT STRING scan all of its siblings, at quadratic cost
-        var composed = _fromDer(bytes, length - 1, depth + 1, subOptions);
+        var composed = _fromDer(bytes, remaining, depth + 1, subOptions);
         var used = start - bytes.length();
         remaining -= used;
         if (type == asn1.Type.BITSTRING) {
@@ -70124,34 +71104,21 @@ asn1.toDer = function (obj) {
  * @return the byte buffer.
  */
 asn1.oidToDer = function (oid) {
-  // every arc must be a decimal number with no sign, other characters or
-  // leading zeros; parseInt() would read other strings as a different OID
-  if (!/^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))+$/.test(oid)) {
-    throw new Error('Invalid OID; expected two or more decimal arcs separated by dots.');
-  }
-
   // split OID into individual values
   var values = oid.split('.');
   var bytes = forge.util.createBuffer();
 
-  // X.660: the first arc is 0, 1 or 2, and the second arc is at most 39
-  // under 0 and 1; other values would encode the same as a different OID
-  var first = parseInt(values[0], 10);
-  var second = parseInt(values[1], 10);
-  if (!(first >= 0 && first <= 2 && second >= 0) || first < 2 && second > 39) {
-    throw new Error('Invalid OID; the first two arcs are out of range.');
-  }
-
-  // the first subidentifier is 40 * value1 + value2; the remaining
-  // subidentifiers are each a single value. every subidentifier is encoded in
-  // base 128 with the 8th bit set on every byte except its last.
+  // first byte is 40 * value1 + value2
+  bytes.putByte(40 * parseInt(values[0], 10) + parseInt(values[1], 10));
+  // other bytes are each value in base 128 with 8th bit set except for
+  // the last byte for each value
   var last, valueBytes, value, b;
-  for (var i = 1; i < values.length; ++i) {
+  for (var i = 2; i < values.length; ++i) {
     // produce value bytes in reverse because we don't know how many
     // bytes it will take to store the value
     last = true;
     valueBytes = [];
-    value = i === 1 ? 40 * first + second : parseInt(values[i], 10);
+    value = parseInt(values[i], 10);
     // TODO: Change bitwise logic to allow larger values.
     if (value > 0xffffffff) {
       throw new Error('OID value too large; max is 32-bits.');
@@ -70192,12 +71159,13 @@ asn1.derToOid = function (bytes) {
     bytes = forge.util.createBuffer(bytes);
   }
 
-  // each subidentifier is encoded in base 128 with the 8th bit set on every
-  // byte except its last; the first subidentifier encodes the first two arcs
-  // as 40 * value1 + value2.
-  var b;
+  // first byte is 40 * value1 + value2
+  var b = bytes.getByte();
+  oid = Math.floor(b / 40) + '.' + b % 40;
+
+  // other bytes are each value in base 128 with 8th bit set except for
+  // the last byte for each value
   var value = 0;
-  var first = true;
   while (bytes.length() > 0) {
     // error if 7b shift would exceed Number.MAX_SAFE_INTEGER
     // (Number.MAX_SAFE_INTEGER / 128)
@@ -70211,14 +71179,7 @@ asn1.derToOid = function (bytes) {
       value += b & 0x7F;
     } else {
       // last byte
-      value += b;
-      if (first) {
-        // split the first subidentifier into the first two arcs
-        oid = value < 80 ? Math.floor(value / 40) + '.' + value % 40 : '2.' + (value - 80);
-        first = false;
-      } else {
-        oid += '.' + value;
-      }
+      oid += '.' + (value + b);
       value = 0;
     }
   }
@@ -71135,21 +72096,18 @@ var BlockCipher = forge.cipher.BlockCipher = function (options) {
  *
  * Note: an IV is not required or used in ECB mode.
  *
- * For GCM-mode, the IV must be given as a binary-encoded string of bytes, a
- * byte buffer, an ArrayBuffer or a typed array (such as a Node.js Buffer);
- * other types, including arrays of bytes, and an empty IV throw an error. The
- * number of bytes should be 12 (96 bits) as recommended by NIST SP-800-38D
- * but another length may be given.
+ * For GCM-mode, the IV must be given as a binary-encoded string of bytes or
+ * a byte buffer. The number of bytes should be 12 (96 bits) as recommended
+ * by NIST SP-800-38D but another length may be given.
  *
  * @param options the options to use:
  *          iv the initialization vector to use as a binary-encoded string of
  *            bytes, null to reuse the last ciphered block from a previous
  *            update() (this "residue" method is for legacy support only).
  *          additionalData additional authentication data as a binary-encoded
- *            string of bytes (or a type allowed for a GCM IV), for 'GCM'
- *            mode, (default: none).
+ *            string of bytes, for 'GCM' mode, (default: none).
  *          tagLength desired length of authentication tag, in bits, for
- *            'GCM' mode (128, 120, 112, 104, 96, 64 or 32, default: 128).
+ *            'GCM' mode (0-128, default: 128).
  *          tag the authentication tag to check if decrypting, as a
  *             binary-encoded string of bytes.
  *          output the output the buffer to write to, null to create one.
@@ -71238,7 +72196,6 @@ BlockCipher.prototype.finish = function (pad) {
 /***/ 8536:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
-function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
 /**
  * Supported cipher modes.
  *
@@ -71316,23 +72273,11 @@ modes.ecb.prototype.unpad = function (output, options) {
     return false;
   }
 
-  // nothing to unpad, e.g. the caller already read all output
-  var len = output.length();
-  if (len === 0) {
-    return true;
-  }
-
   // ensure padding byte count is valid
+  var len = output.length();
   var count = output.at(len - 1);
-  if (count === 0 || count > this.blockSize || count > len) {
+  if (count > this.blockSize << 2) {
     return false;
-  }
-
-  // ensure all padding bytes match the padding count (RFC 5652 6.3)
-  for (var i = 2; i <= count; ++i) {
-    if (output.at(len - i) !== count) {
-      return false;
-    }
   }
 
   // trim off padding bytes
@@ -71423,23 +72368,11 @@ modes.cbc.prototype.unpad = function (output, options) {
     return false;
   }
 
-  // nothing to unpad, e.g. the caller already read all output
-  var len = output.length();
-  if (len === 0) {
-    return true;
-  }
-
   // ensure padding byte count is valid
+  var len = output.length();
   var count = output.at(len - 1);
-  if (count === 0 || count > this.blockSize || count > len) {
+  if (count > this.blockSize << 2) {
     return false;
-  }
-
-  // ensure all padding bytes match the padding count (RFC 5652 6.3)
-  for (var i = 2; i <= count; ++i) {
-    if (output.at(len - i) !== count) {
-      return false;
-    }
   }
 
   // trim off padding bytes
@@ -71748,34 +72681,28 @@ modes.gcm = function (options) {
   this._R = 0xE1000000;
 };
 modes.gcm.prototype.start = function (options) {
-  // ensure IV is a byte buffer; NIST SP-800-38D 5.2.1.1 requires at least
-  // one bit, and an empty IV reveals the hash subkey
-  var iv = toGcmBuffer(options.iv);
-  if (iv === null || iv.length() === 0) {
+  if (!('iv' in options)) {
     throw new Error('Invalid IV parameter.');
   }
+  // ensure IV is a byte buffer
+  var iv = forge.util.createBuffer(options.iv);
 
   // no ciphered data processed yet
   this._cipherLength = 0;
 
   // default additional data is none
-  var additionalData = forge.util.createBuffer();
-  if (options.additionalData !== undefined && options.additionalData !== null) {
-    additionalData = toGcmBuffer(options.additionalData);
-    if (additionalData === null) {
-      throw new Error('Invalid additional data parameter.');
-    }
+  var additionalData;
+  if ('additionalData' in options) {
+    additionalData = forge.util.createBuffer(options.additionalData);
+  } else {
+    additionalData = forge.util.createBuffer();
   }
 
   // default tag length is 128 bits
-  if (options.tagLength !== undefined && options.tagLength !== null) {
-    this._tagLength = Number(options.tagLength);
+  if ('tagLength' in options) {
+    this._tagLength = options.tagLength;
   } else {
     this._tagLength = 128;
-  }
-  // NIST SP-800-38D 5.2.1.2
-  if ([128, 120, 112, 104, 96, 64, 32].indexOf(this._tagLength) === -1) {
-    throw new Error('Invalid tag length.');
   }
 
   // if tag is given, ensure tag matches tag length
@@ -72183,22 +73110,6 @@ function transformIV(iv, blockSize) {
     iv = ints;
   }
   return iv;
-}
-
-/**
- * Converts a GCM IV or additional data value into a byte buffer.
- *
- * @param value a binary-encoded string, an ArrayBuffer, a typed array or
- *          Buffer, or a byte buffer.
- *
- * @return the byte buffer, or null if the value has another type (which
- *           createBuffer() would read as empty).
- */
-function toGcmBuffer(value) {
-  if (typeof value === 'string' || forge.util.isArrayBuffer(value) || forge.util.isArrayBufferView(value) || _typeof(value) === 'object' && value !== null && typeof value.data === 'string' && typeof value.read === 'number') {
-    return forge.util.createBuffer(value);
-  }
-  return null;
 }
 function inc32(block) {
   // increment last 32 bits of block only
@@ -73002,12 +73913,6 @@ function crypto_sign_open(m, sm, n, pk) {
   if (unpackneg(q, pk)) {
     return -1;
   }
-
-  // a small-order public key makes forged signatures (S = 0) valid for many
-  // or all messages
-  if (_isSmallOrder(q)) {
-    return -1;
-  }
   if (!_isCanonicalSignatureScalar(sm, 32)) {
     return -1;
   }
@@ -73049,26 +73954,6 @@ function _isCanonicalSignatureScalar(bytes, offset) {
   }
   // S == L is non-canonical.
   return false;
-}
-
-// true if [8]P is the identity point (P has small order)
-function _isSmallOrder(p) {
-  var i;
-  var t = new NativeBuffer(32);
-  var r = [gf(p[0]), gf(p[1]), gf(p[2]), gf(p[3])];
-  for (i = 0; i < 3; ++i) {
-    add(r, r);
-  }
-  pack(t, r);
-  if (t[0] !== 1) {
-    return false;
-  }
-  for (i = 1; i < 32; ++i) {
-    if (t[i] !== 0) {
-      return false;
-    }
-  }
-  return true;
 }
 function modL(r, x) {
   var carry, i, j, k;
@@ -74069,7 +74954,6 @@ Address all questions regarding this license to:
   tjw@cs.Stanford.EDU
 */
 var forge = __nccwpck_require__(5930);
-__nccwpck_require__(2389);
 module.exports = forge.jsbn = forge.jsbn || {};
 
 // Bits per digit
@@ -74140,7 +75024,7 @@ function am3(i, x, w, j, c, n) {
 }
 
 // node.js (no browser)
-if (forge.util.isNodejs) {
+if (typeof navigator === 'undefined') {
   BigInteger.prototype.am = am3;
   dbits = 28;
 } else if (j_lm && navigator.appName == "Microsoft Internet Explorer") {
@@ -75339,8 +76223,8 @@ function bnpModInt(n) {
 // (public) 1/this % m (HAC 14.61)
 function bnModInverse(m) {
   // FORGE: jsbn fix
-  // avoid infinite loop with zero or negative inputs
-  if (this.signum() <= 0 || m.signum() <= 0) {
+  // avoid infinite loop
+  if (this.signum() == 0) {
     // returning zero to align with similar behavior when no multiplicative
     // inverse module m is found.
     return BigInteger.ZERO;
@@ -75984,7 +76868,7 @@ if (typeof console !== 'undefined' && 'log' in console) {
  * after console.level is processed.  Useful to force a level of verbosity
  * that could otherwise be limited by a user config.
  */
-if (sConsoleLogger !== null && typeof window !== 'undefined' && window.location && window.location.href && typeof URL === 'function') {
+if (sConsoleLogger !== null && typeof window !== 'undefined' && window.location) {
   var query = new URL(window.location.href).searchParams;
   if (query.has('console.level')) {
     // set with last value
@@ -76622,29 +77506,6 @@ var pki = forge.pki = forge.pki || {};
 module.exports = pki.pbe = forge.pbe = forge.pbe || {};
 var oids = pki.oids;
 
-/**
- * Sets the maximum iteration count accepted when reading password-based
- * encryption parameters (PBES2, PKCS#12 PBE) and PKCS#12 MACs. The count
- * comes from the data being read, and key derivation runs synchronously,
- * so an unbounded count lets a small file block for hours. Raise it to
- * read data that uses more iterations. Counts chosen when encrypting are
- * not limited.
- */
-pki.pbe.maxIterations = 1000000;
-
-/**
- * Throws if an iteration count read from encrypted data is above
- * pbe.maxIterations.
- *
- * @param count the iteration count.
- * @param name the name of the count for the error message.
- */
-function _checkMaxIterations(count, name) {
-  if (count > pki.pbe.maxIterations) {
-    throw new Error(name + ' iteration count is greater than the maximum ' + 'of ' + pki.pbe.maxIterations + ' (pbe.maxIterations).');
-  }
-}
-
 // validator for an EncryptedPrivateKeyInfo structure
 // Note: Currently only works w/algorithm params
 var encryptedPrivateKeyValidator = {
@@ -77203,12 +78064,6 @@ pki.decryptRsaPrivateKey = function (pem, password) {
  */
 pki.pbe.generatePkcs12Key = function (password, salt, id, iter, n, md) {
   var j, l;
-
-  // RFC 7292 B.2: with fewer than 1 iteration no hashing is done and the
-  // derived key would be a constant that does not depend on the password
-  if (!(iter >= 1)) {
-    throw new Error('PKCS#12 key derivation iteration count must be >= 1.');
-  }
   if (typeof md === 'undefined' || md === null) {
     if (!('sha1' in forge.md)) {
       throw new Error('"sha1" hash algorithm unavailable.');
@@ -77373,7 +78228,6 @@ pki.pbe.getCipherForPBES2 = function (oid, params, password) {
   var salt = capture.kdfSalt;
   var count = forge.util.createBuffer(capture.kdfIterationCount);
   count = count.getInt(count.length() << 3);
-  _checkMaxIterations(count, 'PBES2');
   var dkLen;
   var cipherFn;
   switch (pki.oids[oid]) {
@@ -77434,7 +78288,6 @@ pki.pbe.getCipherForPKCS12PBE = function (oid, params, password) {
   var salt = forge.util.createBuffer(capture.salt);
   var count = forge.util.createBuffer(capture.iterations);
   count = count.getInt(count.length() << 3);
-  _checkMaxIterations(count, 'PKCS#12 PBE');
   var dkLen, dIvLen, cipherFn;
   switch (oid) {
     case pki.oids['pbeWithSHAAnd3-KeyTripleDES-CBC']:
@@ -77860,18 +78713,13 @@ pem.encode = function (msg, options) {
 pem.decode = function (str) {
   var rval = [];
 
-  // convert non-strings like a Buffer as the previous regex search did
-  str = String(str);
-
   // split string into PEM messages (be lenient w/EOF on BEGIN line)
-  var messages = _pemMessageScanner(str);
-  // the name must start at the beginning of a run of printable chars, which
-  // gives the same match as an unanchored search without quadratic retries
-  var rHeader = /(?:^|[^\x21-\x7e])([\x21-\x7e]+):\s*([\x21-\x7e\s^:]+)/;
+  var rMessage = /\s*-----BEGIN ([A-Z0-9- ]+)-----\r?\n?([\x21-\x7e\s]+?(?:\r?\n\r?\n))?([:A-Za-z0-9+\/=\s]+?)-----END \1-----/g;
+  var rHeader = /([\x21-\x7e]+):\s*([\x21-\x7e\s^:]+)/;
   var rCRLF = /\r?\n/;
   var match;
   while (true) {
-    match = messages.next();
+    match = rMessage.exec(str);
     if (!match) {
       break;
     }
@@ -77902,7 +78750,7 @@ pem.decode = function (str) {
     var li = 0;
     while (match && li < lines.length) {
       // get line, trim any rhs whitespace
-      var line = rtrim(lines[li]);
+      var line = lines[li].replace(/\s+$/, '');
 
       // RFC2822 unfold any following folded lines
       for (var nl = li + 1; nl < lines.length; ++nl) {
@@ -78000,174 +78848,6 @@ function foldHeader(header) {
 }
 function ltrim(str) {
   return str.replace(/^\s+/, '');
-}
-
-// a loop, since /\s+$/ is quadratic on whitespace followed by non-whitespace
-function rtrim(str) {
-  var end = str.length;
-  while (end > 0 && /\s/.test(str.charAt(end - 1))) {
-    --end;
-  }
-  return str.substring(0, end);
-}
-
-/**
- * Creates a scanner for the PEM messages in a string. It finds the same
- * matches as this regular expression, except that only the shortest label
- * followed by '-----' is tried (RFC 7468 labels can't contain '--'):
- *
- * /\s*-----BEGIN ([A-Z0-9- ]+)-----\r?\n?([\x21-\x7e\s]+?(?:\r?\n\r?\n))?
- *   ([:A-Za-z0-9+\/=\s]+?)-----END \1-----/g
- *
- * The regular expression takes polynomial time on input without a matching
- * END line. The scanner indexes the END lines once instead, so each BEGIN
- * line is matched without rescanning the input.
- *
- * @param str the string to scan.
- *
- * @return an object whose next() returns the next match as
- *   [match, label, headers, body] (headers may be undefined), or null.
- */
-function _pemMessageScanner(str) {
-  var rBody = /[:A-Za-z0-9+\/=\s]/;
-  var rNotBody = /[^:A-Za-z0-9+\/=\s]/g;
-  var rNotHeader = /[^\x21-\x7e\s]/g;
-  var rLabel = /[A-Z0-9- ]/;
-
-  // index of the first char at or after i matched by a global regex
-  function indexOfRegex(regex, i) {
-    regex.lastIndex = i;
-    var match = regex.exec(str);
-    return match ? match.index : str.length;
-  }
-
-  // shortest label at i followed by '-----', or null
-  function labelAt(i) {
-    for (var j = i; j < str.length && rLabel.test(str.charAt(j)); ++j) {
-      if (j > i && str.substr(j, 5) === '-----') {
-        return str.substring(i, j);
-      }
-    }
-    return null;
-  }
-
-  // end of a blank line (\r?\n\r?\n) starting at i, or -1
-  function blankLineEnd(i) {
-    if (str.charAt(i) === '\r') {
-      ++i;
-    }
-    if (str.charAt(i) !== '\n') {
-      return -1;
-    }
-    if (str.charAt(++i) === '\r') {
-      ++i;
-    }
-    return str.charAt(i) === '\n' ? i + 1 : -1;
-  }
-
-  // first i in [start, end) where a blank line ends before end, or -1
-  function firstBlankLine(start, end) {
-    for (var i = start; i < end; ++i) {
-      var v = blankLineEnd(i);
-      if (v !== -1 && v < end) {
-        return i;
-      }
-    }
-    return -1;
-  }
-
-  // the headers group ends at a blank line inside the run of body chars
-  // before an END line; index END lines by label, with the first such
-  // blank line
-  var ends = {};
-  for (var end = str.indexOf('-----END '); end !== -1; end = str.indexOf('-----END ', end + 1)) {
-    var endLabel = labelAt(end + 9);
-    var start = end;
-    while (start > 0 && rBody.test(str.charAt(start - 1))) {
-      --start;
-    }
-    var blank = firstBlankLine(start, end);
-    if (endLabel !== null && blank !== -1) {
-      var key = '$' + endLabel;
-      (ends[key] = ends[key] || []).push({
-        end: end,
-        blank: blank
-      });
-    }
-  }
-  var pos = 0;
-  var headerEnd = -1;
-  return {
-    next: function next() {
-      var begin;
-      while ((begin = str.indexOf('-----BEGIN ', pos)) !== -1) {
-        pos = begin + 1;
-        var label = labelAt(begin + 11);
-        if (label === null) {
-          continue;
-        }
-        var q = begin + 16 + label.length;
-
-        // the body is the run of body chars that ends at a matching END line
-        var bodyEnd = indexOfRegex(rNotBody, q);
-        var bodyEndOk = str.substr(bodyEnd, 9) === '-----END ' && labelAt(bodyEnd + 9) === label;
-        // headers chars end here (q never decreases between BEGIN lines)
-        if (q > headerEnd) {
-          headerEnd = indexOfRegex(rNotHeader, q);
-        }
-        // first later matching END line with a blank line before it
-        var later = null;
-        var list = ends['$' + label];
-        if (list) {
-          var lo = 0;
-          var hi = list.length;
-          while (lo < hi) {
-            var mid = lo + hi >> 1;
-            if (list[mid].end > bodyEnd) {
-              hi = mid;
-            } else {
-              lo = mid + 1;
-            }
-          }
-          later = list[lo] || null;
-        }
-
-        // \r?\n? tries to consume as much as possible first
-        var starts = [];
-        if (str.charAt(q) === '\r') {
-          if (str.charAt(q + 1) === '\n') {
-            starts.push(q + 2);
-          }
-          starts.push(q + 1);
-        } else if (str.charAt(q) === '\n') {
-          starts.push(q + 1);
-        }
-        starts.push(q);
-        for (var i = 0; i < starts.length; ++i) {
-          var t = starts[i];
-          // optional headers: up to the first blank line that a non-empty
-          // body and the END line follow
-          var blank = bodyEndOk ? firstBlankLine(t + 1, bodyEnd) : -1;
-          var end = bodyEnd;
-          if (blank === -1 && later) {
-            blank = later.blank;
-            end = later.end;
-          }
-          if (blank !== -1 && blank <= headerEnd) {
-            var v = blankLineEnd(blank);
-            pos = end + 14 + label.length;
-            return [str.substring(begin, pos), label, str.substring(t, v), str.substring(v, end)];
-          }
-          // no headers
-          if (bodyEndOk && t < bodyEnd) {
-            pos = bodyEnd + 14 + label.length;
-            return [str.substring(begin, pos), label, undefined, str.substring(t, bodyEnd)];
-          }
-        }
-      }
-      return null;
-    }
-  };
 }
 
 /***/ }),
@@ -78880,16 +79560,6 @@ p12.pkcs12FromAsn1 = function (obj, strict, password) {
     // verify MAC (iterations default to 1)
     var macSalt = new forge.util.ByteBuffer(capture.macSalt);
     var macIterations = 'macIterations' in capture ? parseInt(forge.util.bytesToHex(capture.macIterations), 16) : 1;
-    if (!(macIterations >= 1)) {
-      throw new Error('PKCS#12 MAC iteration count must be >= 1.');
-    }
-    // a long INTEGER parses as Infinity or an inexact number
-    if (macIterations > 0x1fffffffffffff) {
-      throw new Error('PKCS#12 MAC iteration count is too large.');
-    }
-    if (macIterations > pki.pbe.maxIterations) {
-      throw new Error('PKCS#12 MAC iteration count is greater than the ' + 'maximum of ' + pki.pbe.maxIterations + ' (pbe.maxIterations).');
-    }
     var macKey = p12.generateKey(password, macSalt, 3, macIterations, macKeyBytes, md);
     var mac = forge.hmac.create();
     mac.start(md, macKey);
@@ -81652,12 +82322,12 @@ prng.create = function (plugin) {
         if (err) {
           return callback(err);
         }
-        callback(null, bytes.toString('binary'));
+        callback(null, bytes.toString());
       });
     };
     // use nodejs sync API
     ctx.seedFileSync = function (needed) {
-      return _crypto.randomBytes(needed).toString('binary');
+      return _crypto.randomBytes(needed).toString();
     };
   } else {
     ctx.seedFile = function (needed, callback) {
@@ -81969,7 +82639,7 @@ pss.create = function (options) {
     }
 
     /* 11. Let salt be the last sLen octets of DB. */
-    var salt = db.substr(db.length - sLen);
+    var salt = db.substr(-sLen);
 
     /* 12.  Let M' = (0x)00 00 00 00 00 00 00 00 || mHash || salt */
     var m_ = new forge.util.ByteBuffer();
@@ -82243,9 +82913,7 @@ forge.rc2.expandKey = function (key, effKeyBits) {
   var T = key.length();
   var T1 = effKeyBits;
   var T8 = Math.ceil(T1 / 8);
-  // RFC 2268 section 2: TM = 255 MOD 2^(8 + T1 - 8*T8), so shift out
-  // 8*T8 - T1 = (-T1) MOD 8 bits
-  var TM = 0xff >> (-T1 & 0x07);
+  var TM = 0xff >> (T1 & 0x07);
   var i;
   for (i = T; i < 128; i++) {
     L.putByte(piTable[L.at(i - 1) + L.at(i - T) & 0xff]);
@@ -82459,24 +83127,14 @@ var createCipher = function createCipher(key, bits, encrypt) {
           if (pad) {
             rval = pad(8, _output, !encrypt);
           } else {
-            // ensure padding is valid PKCS#7 (RFC 5652 6.3), as in
-            // modes.cbc.prototype.unpad(): a count from 1 to the block
-            // size, and every padding byte equal to the count
+            // ensure padding byte count is valid
             var len = _output.length();
-            if (len > 0) {
-              var count = _output.at(len - 1);
-              if (count === 0 || count > 8 || count > len) {
-                rval = false;
-              }
-              for (var i = 2; rval && i <= count; ++i) {
-                if (_output.at(len - i) !== count) {
-                  rval = false;
-                }
-              }
-              if (rval) {
-                // trim off padding bytes
-                _output.truncate(count);
-              }
+            var count = _output.at(len - 1);
+            if (count > len) {
+              rval = false;
+            } else {
+              // trim off padding bytes
+              _output.truncate(count);
             }
           }
         }
@@ -82869,26 +83527,6 @@ var digestInfoValidator = {
 };
 
 /**
- * DER encode a DigestInfo from a digest algorithm OID and digest.
- *
- * Used by RSASSA-PKCS1-v1_5 verification to require a canonical DigestInfo
- * encoding (RFC 8017 8.2.2).
- *
- * @param oid the digest algorithm OID as a dotted string.
- * @param digest the digest as a binary-encoded string.
- * @param withParameters true to include empty NULL parameters.
- *
- * @return the DER-encoded DigestInfo as a binary-encoded string.
- */
-var _encodeDigestInfo = function _encodeDigestInfo(oid, digest, withParameters) {
-  var digestAlgorithm = [asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer(oid).getBytes())];
-  if (withParameters) {
-    digestAlgorithm.push(asn1.create(asn1.Class.UNIVERSAL, asn1.Type.NULL, false, ''));
-  }
-  return asn1.toDer(asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, digestAlgorithm), asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, digest)])).getBytes();
-};
-
-/**
  * Wrap digest in DigestInfo object.
  *
  * This function implements EMSA-PKCS1-v1_5-ENCODE as per RFC 3447.
@@ -82941,22 +83579,6 @@ var emsaPkcs1v15encode = function emsaPkcs1v15encode(md) {
  */
 var _modPow = function _modPow(x, key, pub) {
   if (pub) {
-    // RFC 8017 3.1: e is odd and at least 3 (with e = 1, the "encrypted"
-    // message is the message itself and anyone can make signatures)
-    if (key.e.compareTo(BigInteger.ONE) <= 0 || !key.e.testBit(0)) {
-      throw new Error('Invalid RSA public key; the public exponent must be ' + 'an odd number of at least 3.');
-    }
-    // the cost grows with the sizes of n and e, which often come from an
-    // untrusted certificate or key; use OpenSSL's limits for public-key
-    // operations: n at most 16384 bits, e less than n, and e at most 64
-    // bits when n is larger than 3072 bits
-    var nBits = key.n.bitLength();
-    if (nBits > 16384) {
-      throw new Error('Invalid RSA public key; the modulus is larger than 16384 bits.');
-    }
-    if (key.e.compareTo(key.n) >= 0 || nBits > 3072 && key.e.bitLength() > 64) {
-      throw new Error('Invalid RSA public key; the public exponent is ' + 'too large for the modulus.');
-    }
     return x.modPow(key.e, key.n);
   }
   if (!key.p || !key.q) {
@@ -83206,17 +83828,6 @@ pki.rsa.createKeyPairGenerationState = function (bits, e, options) {
     bits = parseInt(bits, 10);
   }
   bits = bits || 2048;
-  // small or non-integer sizes can loop forever looking for primes
-  if (typeof bits !== 'number' || !isFinite(bits) || bits < 256 || Math.floor(bits) !== bits) {
-    throw new Error('Invalid RSA modulus size; it must be an integer of ' + 'at least 256 bits.');
-  }
-
-  // RFC 8017 3.1: e is an odd integer >= 3; an even e never yields a key
-  // (key generation loops forever), other values yield invalid keys
-  e = e || 65537;
-  if (typeof e !== 'number' || e < 3 || e > 0xffffffff || e % 2 !== 1) {
-    throw new Error('Invalid RSA public exponent; it must be an odd ' + 'integer from 3 to 2^32 - 1.');
-  }
 
   // create prng with api that matches BigInteger secure random
   options = options || {};
@@ -83240,7 +83851,7 @@ pki.rsa.createKeyPairGenerationState = function (bits, e, options) {
       state: 0,
       bits: bits,
       rng: rng,
-      eInt: e,
+      eInt: e || 65537,
       e: new BigInteger(null),
       p: null,
       q: null,
@@ -83250,8 +83861,7 @@ pki.rsa.createKeyPairGenerationState = function (bits, e, options) {
       num: null,
       keys: null
     };
-    // fromInt() is only correct for values below one digit (DV, >= 2^26)
-    rval.e.fromString(e.toString(16), 16);
+    rval.e.fromInt(rval.eInt);
   } else {
     throw new Error('Invalid key generation algorithm: ' + algorithm);
   }
@@ -83761,19 +84371,6 @@ pki.setRsaPublicKey = pki.rsa.setPublicKey = function (n, e) {
             }
           }
 
-          // require a canonical DER DigestInfo (RFC 8017 8.2.2). The BER
-          // parser and validator above tolerate extra elements, NULL
-          // parameters with content, non-minimal lengths, and non-canonical
-          // OIDs, all of which leave room for low exponent signature forgery.
-          // Re-encode with and without NULL parameters and compare bytes.
-          // A prefix comparison keeps the _parseAllDigestBytes testing flag
-          // behavior; by default trailing bytes were already rejected above.
-          var withParameters = _encodeDigestInfo(oid, capture.digest, true);
-          var withoutParameters = _encodeDigestInfo(oid, capture.digest, false);
-          if (d.substring(0, withParameters.length) !== withParameters && d.substring(0, withoutParameters.length) !== withoutParameters) {
-            throw new Error('ASN.1 object does not contain a valid RSASSA-PKCS1-v1_5 ' + 'DigestInfo value.');
-          }
-
           // compare the given digest to the decrypted one
           return digest === capture.digest;
         }
@@ -83962,13 +84559,8 @@ pki.privateKeyFromAsn1 = function (obj) {
     throw error;
   }
 
-  // only two-prime keys (version 0) are supported; a multi-prime key
-  // (RFC 8017 A.1.2, version 1 with otherPrimeInfos) read as a two-prime key
-  // gives invalid signatures that reveal factors of the modulus
-  if (capture.privateKeyVersion !== '\x00' || obj.value.length !== 9) {
-    throw new Error('Cannot read private key. ' + 'Only two-prime RSAPrivateKey version 0 is supported.');
-  }
-
+  // Note: Version is currently ignored.
+  // capture.privateKeyVersion
   // FIXME: inefficient, get a BigInteger that uses byte strings
   var n, e, d, p, q, dP, dQ, qInv;
   n = forge.util.createBuffer(capture.privateKeyModulus).toHex();
@@ -85748,7 +86340,7 @@ ssh.getPublicKeyFingerprint = function (key, options) {
 function _addBigIntegerToBuffer(buffer, val) {
   var hexVal = val.toString(16);
   // ensure 2s complement +ve
-  if (hexVal[0] >= '8' && hexVal.length % 2 === 0) {
+  if (hexVal[0] >= '8') {
     hexVal = '00' + hexVal;
   }
   var bytes = forge.util.hexToBytes(hexVal);
@@ -86688,17 +87280,6 @@ tls.parseHelloMessage = function (c, record, length) {
 
     // TODO: handle compression methods
     if (client) {
-      // the ClientHello only offers no compression (RFC 5246 7.4.1.3)
-      if (msg.compression_method !== tls.CompressionMethod.none) {
-        return c.error(c, {
-          message: 'Unsupported compression method.',
-          send: true,
-          alert: {
-            level: tls.Alert.Level.fatal,
-            description: tls.Alert.Description.illegal_parameter
-          }
-        });
-      }
       c.session.compressionMethod = msg.compression_method;
     } else {
       // no compression
@@ -86849,10 +87430,9 @@ tls.handleClientHello = function (c, record, length) {
   // get the session ID from the message
   var sessionId = msg.session_id.bytes();
 
-  // see if the given session ID is in the cache; an empty session ID asks
-  // for a new session (RFC 5246 7.4.1.2)
+  // see if the given session ID is in the cache
   var session = null;
-  if (c.sessionCache && sessionId.length > 0) {
+  if (c.sessionCache) {
     session = c.sessionCache.getSession(sessionId);
     if (session === null) {
       // session ID not found
@@ -87395,7 +87975,7 @@ tls.handleServerHelloDone = function (c, record, length) {
       }
     });
   }
-  if (c.session.serverCertificate === null) {
+  if (c.serverCertificate === null) {
     // no server certificate was provided
     var error = {
       message: 'No server certificate provided. Not enough security.',
@@ -87425,11 +88005,10 @@ tls.handleServerHelloDone = function (c, record, length) {
           error.alert.description = ret;
         }
       }
-    }
 
-    // send error even if accepted, the RSA key exchange needs the server
-    // certificate
-    return c.error(c, error);
+      // send error
+      return c.error(c, error);
+    }
   }
 
   // create client certificate message if requested
@@ -87441,25 +88020,10 @@ tls.handleServerHelloDone = function (c, record, length) {
     tls.queue(c, record);
   }
 
-  // create client key exchange message; encrypting the premaster secret
-  // throws if the server certificate's RSA key is rejected
-  var clientKeyExchange;
-  try {
-    clientKeyExchange = tls.createClientKeyExchange(c);
-  } catch (ex) {
-    return c.error(c, {
-      message: 'Could not encrypt the premaster secret with the server ' + 'certificate\'s public key.',
-      cause: ex,
-      send: true,
-      alert: {
-        level: tls.Alert.Level.fatal,
-        description: tls.Alert.Description.bad_certificate
-      }
-    });
-  }
+  // create client key exchange message
   record = tls.createRecord(c, {
     type: tls.ContentType.handshake,
-    data: clientKeyExchange
+    data: tls.createClientKeyExchange(c)
   });
   tls.queue(c, record);
 
@@ -87823,9 +88387,8 @@ tls.handleHandshake = function (c, record) {
   // restore read pointer
   b.read += 4;
 
-  // handle expected message; a client has no session before handshake()
-  // or after the connection was closed
-  if (type in hsTable[c.entity][c.expect] && (c.session || c.entity === tls.ConnectionEnd.server)) {
+  // handle expected message
+  if (type in hsTable[c.entity][c.expect]) {
     // initialize server session
     if (c.entity === tls.ConnectionEnd.server && !c.open && !c.fail) {
       c.handshaking = true;
@@ -87891,9 +88454,8 @@ tls.handleHeartbeat = function (c, record) {
   var length = b.getInt16();
   var payload = b.getBytes(length);
   if (type === tls.HeartbeatMessageType.heartbeat_request) {
-    // discard request before the first handshake is complete, during
-    // handshake, or if length is too large
-    if (c.handshakes === 0 || c.handshaking || length > payload.length) {
+    // discard request during handshake or if length is too large
+    if (c.handshaking || length > payload.length) {
       // continue
       return c.process();
     }
@@ -89671,8 +90233,6 @@ tls.createConnection = function (options) {
                 description: tls.Alert.Description.unexpected_message
               }
             });
-            // fatal error closed and reset the connection (no record)
-            return rval;
           }
         }
 
@@ -89773,22 +90333,22 @@ tls.createConnection = function (options) {
     }
   };
 
-  // true while c.process() is handling records
-  var _processing = false;
-  // true when c.process() was called again while handling a record
-  var _processNext = false;
-
   /**
-   * Reads the next record and, once it is complete, passes it to its
-   * handler. Handlers call c.process() to continue with the next record.
+   * Called when TLS protocol data has been received from somewhere and should
+   * be processed by the TLS engine.
    *
-   * @param c the TLS connection.
+   * @param data the TLS protocol data, as a string, to process.
    *
-   * @return 0 if the input data could be processed, otherwise the
-   *         number of bytes required for data to be processed.
+   * @return 0 if the data could be processed, otherwise the number of bytes
+   *         required for data to be processed.
    */
-  var _processRecord = function _processRecord(c) {
+  c.process = function (data) {
     var rval = 0;
+
+    // buffer input data
+    if (data) {
+      c.input.putBytes(data);
+    }
 
     // process next record if no failure, process will be called after
     // each record is handled (since handling can be asynchronous)
@@ -89812,53 +90372,6 @@ tls.createConnection = function (options) {
       if (!c.fail && c.record !== null && c.record.ready) {
         _update(c, c.record);
       }
-    }
-    return rval;
-  };
-
-  /**
-   * Called when TLS protocol data has been received from somewhere and should
-   * be processed by the TLS engine.
-   *
-   * @param data the TLS protocol data, as a string, to process.
-   *
-   * @return 0 if the data could be processed, otherwise the number of bytes
-   *         required for data to be processed.
-   */
-  c.process = function (data) {
-    var rval = 0;
-
-    // buffer input data
-    if (data) {
-      c.input.putBytes(data);
-    }
-
-    // record handlers call c.process() without data to continue with the
-    // next record; while records are being processed, only flag that the
-    // loop below should continue instead of recursing, which could exhaust
-    // the call stack
-    if (_processing && typeof data === 'undefined') {
-      _processNext = true;
-      return rval;
-    }
-
-    // new data is processed right away, as before, even in a nested call
-    // (e.g., from a tlsDataReady handler that passes data synchronously
-    // between two connections)
-    var processing = _processing;
-    var processNext = _processNext;
-    _processing = true;
-    _processNext = false;
-    try {
-      // return value is based on the first record, as before
-      rval = _processRecord(c);
-      while (_processNext) {
-        _processNext = false;
-        _processRecord(c);
-      }
-    } finally {
-      _processing = processing;
-      _processNext = processNext;
     }
     return rval;
   };
@@ -89918,9 +90431,8 @@ tls.createConnection = function (options) {
    * @param clearFail true to clear the fail flag (default: true).
    */
   c.close = function (clearFail) {
-    // save session if connection didn't fail and its handshake completed
-    // (RFC 5246 7.4.1.2)
-    if (!c.fail && c.sessionCache && c.session && !c.handshaking && c.handshakes > 0) {
+    // save session if connection didn't fail
+    if (!c.fail && c.sessionCache && c.session) {
       // only need to preserve session ID, version, and security params
       var session = {
         id: c.session.id,
@@ -91586,20 +92098,17 @@ util.encode64 = function (input, maxline) {
   var chr1, chr2, chr3;
   var i = 0;
   while (i < input.length) {
-    // use only the low byte of each character (#932); chr2 and chr3 are
-    // masked where they're used instead, since past the end of the input
-    // they're NaN, which the padding checks below rely on
-    chr1 = input.charCodeAt(i++) & 0xff;
+    chr1 = input.charCodeAt(i++);
     chr2 = input.charCodeAt(i++);
     chr3 = input.charCodeAt(i++);
 
     // encode 4 character group
     line += _base64.charAt(chr1 >> 2);
-    line += _base64.charAt((chr1 & 3) << 4 | (chr2 & 0xff) >> 4);
+    line += _base64.charAt((chr1 & 3) << 4 | chr2 >> 4);
     if (isNaN(chr2)) {
       line += '==';
     } else {
-      line += _base64.charAt((chr2 & 15) << 2 | (chr3 & 0xff) >> 6);
+      line += _base64.charAt((chr2 & 15) << 2 | chr3 >> 6);
       line += isNaN(chr3) ? '=' : _base64.charAt(chr3 & 63);
     }
     if (maxline && line.length > maxline) {
@@ -93361,14 +93870,12 @@ var _createSignatureDigest = function _createSignatureDigest(options) {
  *
  * @param options:
  *   certificate the certificate or CSR to verify.
- *   publicKey the optional public key to verify with.
  *   md the signature digest.
  *   signature the signature
  * @return a created md instance. throws if unknown oid.
  */
 var _verifySignature = function _verifySignature(options) {
   var cert = options.certificate;
-  var publicKey = options.publicKey || cert.publicKey;
   var scheme;
   switch (cert.signatureOid) {
     case oids.sha1WithRSAEncryption:
@@ -93409,7 +93916,7 @@ var _verifySignature = function _verifySignature(options) {
   }
 
   // verify signature on cert using public key
-  return publicKey.verify(options.md.digest().getBytes(), options.signature, scheme);
+  return cert.publicKey.verify(options.md.digest().getBytes(), options.signature, scheme);
 };
 
 /**
@@ -93798,10 +94305,8 @@ pki.createCertificate = function () {
       md.update(bytes.getBytes());
     }
     if (md !== null) {
-      // the padding scheme comes from the child's signature algorithm
       rval = _verifySignature({
-        certificate: child,
-        publicKey: cert.publicKey,
+        certificate: cert,
         md: md,
         signature: child.signature
       });
@@ -94226,19 +94731,6 @@ pki.certificateExtensionFromAsn1 = function (ext) {
           // unsupported
         }
       }
-    } else if (e.name === 'nameConstraints' && e.id === '2.5.29.30') {
-      // handle nameConstraints (id-ce-nameConstraints only, the deprecated
-      // 2.5.29.11 OID has a different syntax and is not parsed)
-      // (an invalid value is left unparsed; verifyCertificateChain()
-      // rejects it)
-      try {
-        var nc = _readNameConstraints(asn1.fromDer(e.value));
-        e.permittedSubtrees = nc.permittedSubtrees;
-        e.excludedSubtrees = nc.excludedSubtrees;
-        e.unsupportedSubtreeRange = nc.unsupportedSubtreeRange;
-      } catch (ex) {
-        // not parsed
-      }
     } else if (e.name === 'subjectKeyIdentifier') {
       // value is an OCTETSTRING w/the hash of the key-type specific
       // public key structure (eg: RSAPublicKey)
@@ -94248,88 +94740,6 @@ pki.certificateExtensionFromAsn1 = function (ext) {
   }
   return e;
 };
-
-/**
- * Reads the value of a NameConstraints extension (RFC 5280 4.2.1.10).
- *
- * NameConstraints ::= SEQUENCE {
- *   permittedSubtrees       [0]     GeneralSubtrees OPTIONAL,
- *   excludedSubtrees        [1]     GeneralSubtrees OPTIONAL }
- *
- * GeneralSubtrees ::= SEQUENCE SIZE (1..MAX) OF GeneralSubtree
- *
- * GeneralSubtree ::= SEQUENCE {
- *   base                    GeneralName,
- *   minimum         [0]     BaseDistance DEFAULT 0,
- *   maximum         [1]     BaseDistance OPTIONAL }
- *
- * Each subtree is returned as an object with the GeneralName 'type' and
- * 'value' (as for subjectAltName), 'attributes' for a directoryName base and
- * 'minimum'/'maximum' when present.
- *
- * @param ev the extension value as an ASN.1 object.
- *
- * @return an object with permittedSubtrees, excludedSubtrees and
- *           unsupportedSubtreeRange (true if any subtree has a minimum other
- *           than 0 or a maximum, which RFC 5280 does not allow).
- */
-function _readNameConstraints(ev) {
-  var rval = {
-    permittedSubtrees: [],
-    excludedSubtrees: [],
-    unsupportedSubtreeRange: false
-  };
-  if (ev.tagClass !== asn1.Class.UNIVERSAL || ev.type !== asn1.Type.SEQUENCE || !forge.util.isArray(ev.value)) {
-    throw new Error('Invalid nameConstraints extension.');
-  }
-  for (var i = 0; i < ev.value.length; ++i) {
-    var trees = ev.value[i];
-    var list;
-    if (trees.tagClass === asn1.Class.CONTEXT_SPECIFIC && trees.type === 0) {
-      list = rval.permittedSubtrees;
-    } else if (trees.tagClass === asn1.Class.CONTEXT_SPECIFIC && trees.type === 1) {
-      list = rval.excludedSubtrees;
-    } else {
-      throw new Error('Invalid nameConstraints extension.');
-    }
-    if (!forge.util.isArray(trees.value)) {
-      throw new Error('Invalid nameConstraints extension.');
-    }
-    for (var n = 0; n < trees.value.length; ++n) {
-      var subtree = trees.value[n];
-      if (subtree.type !== asn1.Type.SEQUENCE || !forge.util.isArray(subtree.value) || subtree.value.length === 0 || subtree.value[0].tagClass !== asn1.Class.CONTEXT_SPECIFIC) {
-        throw new Error('Invalid nameConstraints extension.');
-      }
-      // base GeneralName
-      var gn = subtree.value[0];
-      var base = {
-        type: gn.type,
-        value: gn.value
-      };
-      // directoryName is an EXPLICIT Name
-      if (gn.type === 4 && forge.util.isArray(gn.value) && gn.value.length === 1 && gn.value[0].type === asn1.Type.SEQUENCE && forge.util.isArray(gn.value[0].value)) {
-        base.attributes = pki.RDNAttributesAsArray(gn.value[0]);
-      }
-      // minimum and maximum
-      for (var m = 1; m < subtree.value.length; ++m) {
-        var bd = subtree.value[m];
-        if (bd.tagClass === asn1.Class.CONTEXT_SPECIFIC && bd.type === 0) {
-          base.minimum = asn1.derToInteger(bd.value);
-          if (base.minimum !== 0) {
-            rval.unsupportedSubtreeRange = true;
-          }
-        } else if (bd.tagClass === asn1.Class.CONTEXT_SPECIFIC && bd.type === 1) {
-          base.maximum = asn1.derToInteger(bd.value);
-          rval.unsupportedSubtreeRange = true;
-        } else {
-          throw new Error('Invalid nameConstraints extension.');
-        }
-      }
-      list.push(base);
-    }
-  }
-  return rval;
-}
 
 /**
  * Converts a PKCS#10 certification request (CSR) from an ASN.1 object.
@@ -94831,10 +95241,10 @@ function _fillMissingExtensionFields(e, options) {
       } else if (altName.type === 8) {
         // handle OID
         if (altName.oid) {
-          value = asn1.oidToDer(altName.oid).getBytes();
+          value = asn1.oidToDer(asn1.oidToDer(altName.oid));
         } else {
           // deprecated ... convert value to OID
-          value = asn1.oidToDer(value).getBytes();
+          value = asn1.oidToDer(value);
         }
       }
       e.value.value.push(asn1.create(asn1.Class.CONTEXT_SPECIFIC, altName.type, false, value));
@@ -94891,10 +95301,10 @@ function _fillMissingExtensionFields(e, options) {
       } else if (altName.type === 8) {
         // handle OID
         if (altName.oid) {
-          value = asn1.oidToDer(altName.oid).getBytes();
+          value = asn1.oidToDer(asn1.oidToDer(altName.oid));
         } else {
           // deprecated ... convert value to OID
-          value = asn1.oidToDer(value).getBytes();
+          value = asn1.oidToDer(value);
         }
       }
       fullNameGeneralNames.value.push(asn1.create(asn1.Class.CONTEXT_SPECIFIC, altName.type, false, value));
@@ -95388,680 +95798,6 @@ pki.certificateError = {
   unknown_ca: 'forge.pki.UnknownCertificateAuthority'
 };
 
-// GeneralName type names, by context-specific tag
-var _generalNameTypes = {
-  0: 'otherName',
-  1: 'rfc822Name',
-  2: 'dNSName',
-  3: 'x400Address',
-  4: 'directoryName',
-  5: 'ediPartyName',
-  6: 'uniformResourceIdentifier',
-  7: 'iPAddress',
-  8: 'registeredID'
-};
-
-// the most name and subtree comparisons done for one chain, which bounds the
-// work an attacker's certificates can cause before the chain is known to be
-// trusted (OpenSSL limits names * subtrees to 2^20 too, NAME_CHECK_MAX)
-var _maxNameConstraintChecks = 1 << 20;
-
-/**
- * Gets the name constraints from each id-ce-nameConstraints extension of a
- * certificate, prepared for checking. The extension value is always parsed
- * again, so this also works for extensions that were set in memory or that
- * could not be parsed by certificateExtensionFromAsn1.
- *
- * @param cert the certificate.
- *
- * @return an array of objects with permitted and excluded subtrees or, if
- *           the extension could not be parsed, invalid set to true.
- */
-function _getNameConstraints(cert) {
-  var rval = [];
-  for (var i = 0; i < cert.extensions.length; ++i) {
-    var ext = cert.extensions[i];
-    if (ext.id !== '2.5.29.30') {
-      continue;
-    }
-    var nc;
-    try {
-      var value = ext.value;
-      if (typeof value === 'string') {
-        value = asn1.fromDer(value);
-      }
-      nc = _readNameConstraints(value);
-    } catch (ex) {
-      rval.push({
-        invalid: true
-      });
-      continue;
-    }
-    rval.push({
-      permitted: _prepareSubtrees(nc.permittedSubtrees),
-      excluded: _prepareSubtrees(nc.excludedSubtrees)
-    });
-  }
-  return rval;
-}
-
-/**
- * Prepares subtrees for checking: lowercases host names and canonicalizes
- * directory names once instead of on every comparison.
- *
- * @param subtrees the subtrees from _readNameConstraints.
- *
- * @return an array of {type, supported, ...} objects.
- */
-function _prepareSubtrees(subtrees) {
-  var rval = [];
-  for (var i = 0; i < subtrees.length; ++i) {
-    var subtree = subtrees[i];
-    var st = {
-      type: subtree.type,
-      supported: _isSupportedSubtree(subtree)
-    };
-    if (st.supported) {
-      switch (st.type) {
-        case 1:
-          // a mailbox (local@host), all mailboxes on a host (host or
-          // @host) or in a domain (.domain)
-          var at = subtree.value.lastIndexOf('@');
-          st.local = at === -1 ? null : subtree.value.substr(0, at);
-          st.host = subtree.value.substr(at + 1).toLowerCase();
-          break;
-        case 2:
-        case 6:
-          st.host = subtree.value.toLowerCase();
-          break;
-        case 4:
-          st.attributes = _canonicalAttributes(subtree.attributes);
-          st.supported = st.attributes !== null;
-          break;
-        case 7:
-          st.value = subtree.value;
-          break;
-      }
-    }
-    rval.push(st);
-  }
-  return rval;
-}
-
-/**
- * Returns true if a name constraint subtree can be evaluated.
- *
- * @param subtree the subtree.
- *
- * @return true if supported, false if not.
- */
-function _isSupportedSubtree(subtree) {
-  if (subtree.minimum && subtree.minimum !== 0 || 'maximum' in subtree) {
-    return false;
-  }
-  switch (subtree.type) {
-    case 1:
-    case 2:
-    case 6:
-      return typeof subtree.value === 'string';
-    case 4:
-      return forge.util.isArray(subtree.attributes);
-    case 7:
-      // address and mask, IPv4 or IPv6
-      return typeof subtree.value === 'string' && (subtree.value.length === 8 || subtree.value.length === 32);
-  }
-  return false;
-}
-
-/**
- * Decodes a string attribute value by its ASN.1 type, as OpenSSL does
- * before comparing names: UTF8String (stored as UTF-8 bytes when parsed),
- * BMPString (already decoded when parsed) and UniversalString (UCS-4) to
- * characters; other string types are one byte per character.
- *
- * @param value the value.
- * @param type the ASN.1 type (valueTagClass) of the value.
- *
- * @return the decoded value or null if it is not valid for its type.
- */
-function _decodeAttributeValue(value, type) {
-  if (type === asn1.Type.UTF8) {
-    try {
-      return forge.util.decodeUtf8(value);
-    } catch (ex) {
-      return null;
-    }
-  }
-  if (type === asn1.Type.BMPSTRING) {
-    return /[\ud800-\udfff]/.test(value) ? null : value;
-  }
-  if (type === 28) {
-    // UniversalString
-    if (value.length % 4 !== 0) {
-      return null;
-    }
-    var rval = '';
-    for (var i = 0; i < value.length; i += 4) {
-      if (value.charCodeAt(i) !== 0 || value.charCodeAt(i + 1) > 0x10) {
-        return null;
-      }
-      var c = value.charCodeAt(i + 1) << 16 | value.charCodeAt(i + 2) << 8 | value.charCodeAt(i + 3);
-      if (c >= 0xd800 && c <= 0xdfff) {
-        return null;
-      }
-      if (c > 0xffff) {
-        c -= 0x10000;
-        rval += String.fromCharCode(0xd800 + (c >> 10), 0xdc00 + (c & 0x3ff));
-      } else {
-        rval += String.fromCharCode(c);
-      }
-    }
-    return rval;
-  }
-  return value;
-}
-
-/**
- * Canonicalizes the attribute values of a distinguished name for comparison
- * (RFC 5280 7.1; like OpenSSL): string values are decoded by their type,
- * leading and trailing whitespace is removed, other runs of whitespace
- * become one space and ASCII letters are lowercased.
- *
- * @param attrs the attributes.
- *
- * @return an array of {type, value} or null if a value can't be decoded.
- */
-function _canonicalAttributes(attrs) {
-  var rval = [];
-  for (var i = 0; i < attrs.length; ++i) {
-    var value = attrs[i].value;
-    if (typeof value === 'string') {
-      value = _decodeAttributeValue(value, attrs[i].valueTagClass);
-      if (value === null) {
-        return null;
-      }
-      value = value.replace(/[ \t\n\v\f\r]+/g, ' ');
-      if (value.charAt(0) === ' ') {
-        value = value.substr(1);
-      }
-      if (value.charAt(value.length - 1) === ' ') {
-        value = value.substr(0, value.length - 1);
-      }
-      value = value.replace(/[A-Z]+/g, function (s) {
-        return s.toLowerCase();
-      });
-    }
-    rval.push({
-      type: attrs[i].type,
-      value: value
-    });
-  }
-  return rval;
-}
-
-/**
- * Returns true if a commonName value looks like a host name: letters,
- * digits, '_', and '-' and '.' only inside labels, with at least two
- * labels (as OpenSSL's cn2dnsid()), and optionally one trailing '.' (a
- * fully qualified name, which host name matching accepts).
- *
- * @param value the commonName value.
- *
- * @return true if the value looks like a host name.
- */
-function _isHostName(value) {
-  if (typeof value !== 'string') {
-    return false;
-  }
-  if (value.charAt(value.length - 1) === '.') {
-    value = value.substr(0, value.length - 1);
-  }
-  var labels = false;
-  for (var i = 0; i < value.length; ++i) {
-    var c = value.charAt(i);
-    // '*' only in the left-most label (a wildcard, which host name matching
-    // may apply to a commonName)
-    if (/[a-zA-Z0-9_]/.test(c) || c === '*' && value.indexOf('.') > i) {
-      continue;
-    }
-    if (i > 0 && i < value.length - 1) {
-      if (c === '-') {
-        continue;
-      }
-      var next = value.charAt(i + 1);
-      if (c === '.' && next !== '.' && next !== '-' && value.charAt(i - 1) !== '-') {
-        labels = true;
-        continue;
-      }
-    }
-    return false;
-  }
-  return labels;
-}
-
-/**
- * Gets the names of a certificate's subject that name constraints apply to:
- * the subject DN, any emailAddress attributes in the subject DN (as
- * rfc822Name) and the subjectAltName entries, also those of the deprecated
- * 2.5.29.7 extension. For an end-entity certificate without a dNSName in a
- * 2.5.29.17 subjectAltName, commonName values that look like host names are
- * included as dNSNames, as OpenSSL does, because applications may match a
- * host name against them.
- *
- * @param cert the certificate.
- * @param leaf true if cert is the end-entity certificate.
- *
- * @return an object with 'names', an array of {type, value, ...},
- *           'unsupported', a map of the GeneralName types of names that
- *           cannot be checked, and 'types', a map of the types of all names.
- */
-function _getConstrainedNames(cert, leaf) {
-  var rval = {
-    names: [],
-    unsupported: {},
-    types: {}
-  };
-  var attrs = cert.subject.attributes;
-  var i;
-  if (attrs.length > 0) {
-    _addConstrainedName(rval, 4, attrs);
-  }
-  // RFC 5280 4.2.1.10: rfc822Name constraints apply to emailAddress
-  // attributes in the subject DN
-  for (i = 0; i < attrs.length; ++i) {
-    if (attrs[i].type === oids.emailAddress) {
-      _addConstrainedName(rval, 1, attrs[i].value);
-    }
-  }
-  var hasDnsName = false;
-  for (i = 0; i < cert.extensions.length; ++i) {
-    var san = cert.extensions[i];
-    // the deprecated 2.5.29.7 is also parsed as subjectAltName, and
-    // getExtension('subjectAltName') may return it, so check its names too
-    if (san.id !== '2.5.29.17' && san.id !== '2.5.29.7') {
-      continue;
-    }
-    var altNames = san.altNames || [];
-    for (var n = 0; n < altNames.length; ++n) {
-      var altName = altNames[n];
-      var value = altName.value;
-      if (altName.type === 2 && san.id === '2.5.29.17') {
-        hasDnsName = true;
-      }
-      switch (altName.type) {
-        case 4:
-          value = null;
-          if (forge.util.isArray(altName.value) && altName.value.length === 1 && altName.value[0].type === asn1.Type.SEQUENCE && forge.util.isArray(altName.value[0].value)) {
-            value = pki.RDNAttributesAsArray(altName.value[0]);
-          }
-          break;
-        case 7:
-          if (altName.ip) {
-            value = forge.util.bytesFromIP(altName.ip);
-          }
-          break;
-      }
-      _addConstrainedName(rval, altName.type, value);
-    }
-  }
-  if (leaf && !hasDnsName) {
-    for (i = 0; i < attrs.length; ++i) {
-      if (attrs[i].type !== oids.commonName || typeof attrs[i].value !== 'string') {
-        continue;
-      }
-      var cn = _decodeAttributeValue(attrs[i].value, attrs[i].valueTagClass);
-      if (_isHostName(cn)) {
-        _addConstrainedName(rval, 2, cn);
-      }
-    }
-  }
-  return rval;
-}
-
-/**
- * Adds a name to the result of _getConstrainedNames, prepared for checking,
- * or marks its type unsupported if it cannot be checked.
- *
- * @param names the result of _getConstrainedNames.
- * @param type the GeneralName type.
- * @param value the name.
- */
-function _addConstrainedName(names, type, value) {
-  var name = {
-    type: type,
-    value: value
-  };
-  var ok = false;
-  names.types[type] = true;
-  switch (type) {
-    case 1:
-      // must be a mailbox (local@host)
-      ok = typeof value === 'string' && value.lastIndexOf('@') !== -1;
-      if (ok) {
-        var at = value.lastIndexOf('@');
-        name.local = value.substr(0, at);
-        name.host = value.substr(at + 1).toLowerCase();
-      }
-      break;
-    case 2:
-      ok = typeof value === 'string';
-      if (ok) {
-        name.host = value.toLowerCase();
-      }
-      break;
-    case 4:
-      if (forge.util.isArray(value)) {
-        name.attributes = _canonicalAttributes(value);
-        ok = name.attributes !== null;
-      }
-      break;
-    case 6:
-      // constraint applies to the host part, which must be present; URL
-      // parsers may read authorities with '\', spaces, control or non-ASCII
-      // characters, or hosts with '%', differently (WHATWG URL reads '\' as
-      // '/' and removes tabs and newlines), so they are not supported
-      var m = typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9+.\-]*:\/\/([^\/?#]*)/.exec(value);
-      if (m && /[^\x21-\x7e]|\\/.test(m[1])) {
-        m = null;
-      }
-      if (m) {
-        var host = m[1].substr(m[1].lastIndexOf('@') + 1);
-        if (host.charAt(0) === '[') {
-          // IP literal, never within a host name subtree
-          name.host = null;
-        } else {
-          var colon = host.indexOf(':');
-          if (colon !== -1) {
-            host = host.substr(0, colon);
-          }
-          name.host = host.toLowerCase();
-        }
-        ok = host.length > 0 && host.indexOf('%') === -1;
-      }
-      break;
-    case 7:
-      ok = typeof value === 'string' && (value.length === 4 || value.length === 16);
-      break;
-  }
-  if (ok) {
-    names.names.push(name);
-  } else {
-    names.unsupported[type] = true;
-  }
-}
-
-/**
- * Removes the trailing '.' of a fully qualified host name ("example.com."),
- * which host name matching ignores, so that names and name constraint bases
- * are compared in the same form.
- *
- * @param host the host name, or another value to return as is.
- *
- * @return the host name without one trailing '.'.
- */
-function _trimHost(host) {
-  if (typeof host === 'string' && host.charAt(host.length - 1) === '.') {
-    return host.substr(0, host.length - 1);
-  }
-  return host;
-}
-
-/**
- * Returns true if a host name can't be compared with name constraints even
- * without a trailing '.': it is '.' or ends with '..'.
- *
- * @param host the host name, or another value.
- *
- * @return true if the host name can't be compared.
- */
-function _isMalformedHost(host) {
-  return typeof host === 'string' && (host === '.' || host.substr(host.length - 2) === '..');
-}
-
-/**
- * Returns true if a host name is within a host constraint, as used for
- * rfc822Name and uniformResourceIdentifier: a base that starts with a period
- * matches any subdomain, otherwise the host must match exactly. Both must be
- * lowercase.
- */
-function _hostMatchesConstraint(host, base) {
-  if (base.length === 0) {
-    return true;
-  }
-  if (base.charAt(0) === '.') {
-    return host.length > base.length && host.substr(host.length - base.length) === base;
-  }
-  return host === base;
-}
-
-/**
- * Returns true if a name is within the given name constraint subtree. The
- * subtree must be of the same type as the name and be supported. Host names
- * are compared without a trailing '.'.
- *
- * @param name the name from _getConstrainedNames.
- * @param subtree the subtree from _prepareSubtrees.
- *
- * @return true if the name is within the subtree, false if not.
- */
-function _nameMatchesConstraint(name, subtree) {
-  var value = _trimHost(name.host);
-  var base = _trimHost(subtree.host);
-  var i;
-  switch (name.type) {
-    case 1:
-      // rfc822Name: the local part is case-sensitive, the host is not
-      if (subtree.local !== null) {
-        return (subtree.local === '' || name.local === subtree.local) && value === base;
-      }
-      return _hostMatchesConstraint(value, base);
-    case 2:
-      // dNSName: zero or more labels may be added to the left of the base
-      if (base.length === 0) {
-        return true;
-      }
-      if (base.charAt(0) === '.') {
-        return value.length > base.length && value.substr(value.length - base.length) === base;
-      }
-      return value === base || value.length > base.length && value.substr(value.length - base.length - 1) === '.' + base;
-    case 6:
-      // uniformResourceIdentifier: constraint applies to the host part
-      return value !== null && _hostMatchesConstraint(value, base);
-    case 4:
-      // directoryName: base must be a prefix of the name
-      var battrs = subtree.attributes;
-      var attrs = name.attributes;
-      if (battrs.length > attrs.length) {
-        return false;
-      }
-      for (i = 0; i < battrs.length; ++i) {
-        if (battrs[i].type !== attrs[i].type || battrs[i].value !== attrs[i].value) {
-          return false;
-        }
-      }
-      return true;
-    case 7:
-      // iPAddress: base is address followed by mask
-      value = name.value;
-      base = subtree.value;
-      if (base.length !== value.length * 2) {
-        return false;
-      }
-      for (i = 0; i < value.length; ++i) {
-        var mask = base.charCodeAt(value.length + i);
-        if ((value.charCodeAt(i) & mask) !== (base.charCodeAt(i) & mask)) {
-          return false;
-        }
-      }
-      return true;
-  }
-  return false;
-}
-
-/**
- * Returns true if a dNSName with a wildcard in its left-most label, such as
- * "*.example.com" or "ba*.example.com", can match a name within an excluded
- * subtree. Host name matching (RFC 6125 6.4.3) lets the left-most label
- * match one label of a host name, so the wildcard is checked as the name
- * made of the subtree base's first label and the wildcard's parent domain,
- * e.g. "bank.example.com" for the base "bank.example.com". The rest of the
- * wildcard label is ignored, which can only exclude more names. Wildcards
- * whose parent domain is within the subtree already match it as written.
- *
- * @param name the name from _getConstrainedNames.
- * @param subtree the excluded subtree from _prepareSubtrees.
- *
- * @return true if the wildcard can match a name within the subtree.
- */
-function _wildcardMatchesConstraint(name, subtree) {
-  var host = name.host;
-  if (name.type !== 2 || typeof host !== 'string') {
-    return false;
-  }
-  var dot = host.indexOf('.');
-  var label = dot === -1 ? host : host.substr(0, dot);
-  if (label.indexOf('*') === -1) {
-    return false;
-  }
-  var base = subtree.host;
-  var bdot = base.indexOf('.');
-  var blabel = bdot === -1 ? base : base.substr(0, bdot);
-  if (blabel.length === 0) {
-    return false;
-  }
-  return _nameMatchesConstraint({
-    type: 2,
-    host: blabel + host.substr(label.length)
-  }, subtree);
-}
-
-/**
- * Gets a printable form of a name for error reporting.
- */
-function _nameToString(name) {
-  if (name.type === 4) {
-    var parts = [];
-    for (var i = 0; i < name.value.length; ++i) {
-      var attr = name.value[i];
-      parts.push((attr.shortName || attr.name || attr.type) + '=' + attr.value);
-    }
-    return parts.join(', ');
-  }
-  if (name.type === 7) {
-    return forge.util.bytesToIP(name.value);
-  }
-  return name.value;
-}
-
-/**
- * Checks the names of a certificate against the name constraints of the
- * certificates above it in the chain (RFC 5280 6.1.3 (b) and (c)). Each
- * name must be within the permitted subtrees of its type of every
- * constraint that has such subtrees, which is the same as being within
- * their intersection, and must not be within any excluded subtree.
- *
- * @param cert the certificate to check.
- * @param constraints the name constraints from _getNameConstraints.
- * @param count the number of constraints (from the start) that apply.
- * @param leaf true if cert is the end-entity certificate.
- * @param work {checks} to count the work done for the chain.
- *
- * @return null if the names are acceptable, otherwise an error object.
- */
-function _checkNameConstraints(cert, constraints, count, leaf, work) {
-  if (count === 0) {
-    return null;
-  }
-  var subject = _getConstrainedNames(cert, leaf);
-  var names = subject.names;
-  var i;
-  var n;
-  var k;
-  var nc;
-  var subtree;
-  var typeName;
-
-  // host names that can't be compared even without a trailing '.' fail
-  // closed below, like other names that can't be checked
-  for (k = 0; k < names.length; ++k) {
-    if (_isMalformedHost(names[k].host)) {
-      subject.unsupported[names[k].type] = true;
-    }
-  }
-  for (i = 0; i < count && work.checks <= _maxNameConstraintChecks; ++i) {
-    nc = constraints[i];
-    work.checks += (names.length + 1) * (nc.invalid ? 1 : nc.permitted.length + nc.excluded.length + 1);
-  }
-  if (work.checks > _maxNameConstraintChecks) {
-    return {
-      message: 'Certificate name constraints require too many checks.',
-      error: pki.certificateError.unsupported_certificate
-    };
-  }
-
-  // fail closed on constraints that cannot be evaluated; a subtree only
-  // applies to names of its own type (RFC 5280 4.2.1.10)
-  for (i = 0; i < count; ++i) {
-    nc = constraints[i];
-    if (nc.invalid) {
-      return {
-        message: 'Certificate name constraint could not be parsed.',
-        error: pki.certificateError.unsupported_certificate
-      };
-    }
-    var all = nc.permitted.concat(nc.excluded);
-    for (n = 0; n < all.length; ++n) {
-      subtree = all[n];
-      if (subtree.type in subject.unsupported || (!subtree.supported || _isMalformedHost(subtree.host)) && subtree.type in subject.types) {
-        typeName = _generalNameTypes[subtree.type] || String(subtree.type);
-        return {
-          message: 'Certificate name constraint of type ' + typeName + ' is not supported.',
-          error: pki.certificateError.unsupported_certificate,
-          nameType: typeName
-        };
-      }
-    }
-  }
-  for (k = 0; k < names.length; ++k) {
-    var name = names[k];
-    for (i = 0; i < count; ++i) {
-      nc = constraints[i];
-      // permitted: must match one subtree of its type, if there are any
-      var found = false;
-      var matched = false;
-      for (n = 0; !matched && n < nc.permitted.length; ++n) {
-        subtree = nc.permitted[n];
-        if (subtree.type === name.type) {
-          found = true;
-          matched = _nameMatchesConstraint(name, subtree);
-        }
-      }
-      if (found && !matched) {
-        return {
-          message: 'Certificate subject name is not permitted by a name ' + 'constraint.',
-          error: pki.certificateError.bad_certificate,
-          nameValue: _nameToString(name),
-          nameType: _generalNameTypes[name.type]
-        };
-      }
-      // excluded: must not match any subtree of its type, and a wildcard
-      // must not be able to match a name in one
-      for (n = 0; n < nc.excluded.length; ++n) {
-        subtree = nc.excluded[n];
-        if (subtree.type === name.type && (_nameMatchesConstraint(name, subtree) || _wildcardMatchesConstraint(name, subtree))) {
-          return {
-            message: 'Certificate subject name is excluded by a name ' + 'constraint.',
-            error: pki.certificateError.bad_certificate,
-            nameValue: _nameToString(name),
-            nameType: _generalNameTypes[name.type]
-          };
-        }
-      }
-    }
-  }
-  return null;
-}
-
 /**
  * Verifies a certificate chain against the given Certificate Authority store
  * with an optional custom verify callback.
@@ -96172,32 +95908,21 @@ pki.verifyCertificateChain = function (caStore, chain, options) {
        in the CA store.
     3. TODO: The certificate has not been revoked.
     4. The certificate issuer name matches the parent's subject name.
-    5. If the certificate is self-issued and not the final certificate
+    5. TODO: If the certificate is self-issued and not the final certificate
        in the chain, skip this step, otherwise verify that the subject name
        is within one of the permitted subtrees of X.500 distinguished names
        and that each of the alternative names in the subjectAltName extension
        (critical or non-critical) is within one of the permitted subtrees for
        that name type.
-    6. If the certificate is self-issued and not the final certificate
+    6. TODO: If the certificate is self-issued and not the final certificate
        in the chain, skip this step, otherwise verify that the subject name
        is not within one of the excluded subtrees for X.500 distinguished
        names and none of the subjectAltName extension names are excluded for
        that name type.
-       (Steps 5 and 6 use the nameConstraints extensions of all certificates
-       above the certificate in the chain and of a trust anchor from the CA
-       store that issued the last certificate in the chain. Supported name
-       types are rfc822Name, dNSName, directoryName,
-       uniformResourceIdentifier and iPAddress. As in OpenSSL, commonName
-       values that look like host names are checked as dNSNames when the
-       end-entity certificate has no dNSName subjectAltName. A constraint
-       that cannot be evaluated for a name of its type, or more than 2^20
-       name and subtree comparisons for the chain, cause the certificate to
-       be rejected as not supported.)
     7. The other steps in the algorithm for basic path processing involve
        handling the policy extension which is not presently supported in this
        implementation. Instead, if a critical policy extension is found, the
-       certificate is rejected as not supported. A certificate with more than
-       one instance of an extension is rejected (RFC 5280 4.2).
+       certificate is rejected as not supported.
     8. If the certificate is not the first or if its the only certificate in
        the chain (having no parent from the CA store or is self-signed) and it
        has a critical key usage extension, verify that the keyCertSign bit is
@@ -96231,47 +95956,6 @@ pki.verifyCertificateChain = function (caStore, chain, options) {
   // period should not be checked.
   if (typeof validityCheckDate === 'undefined') {
     validityCheckDate = new Date();
-  }
-
-  // collect the name constraints that apply to each certificate in the
-  // chain: those of the trust anchor that issued the last certificate (if
-  // it is in the CA store and not in the chain) and those of every
-  // certificate above it in the chain; the first ncCount[i] entries of
-  // ncList apply to certs[i]
-  var ncList = [];
-  var ncCount = [];
-  var ncWork = {
-    checks: 0
-  };
-  var last = certs[certs.length - 1];
-  if (last) {
-    var anchors = caStore.getIssuer(last);
-    anchors = anchors ? forge.util.isArray(anchors) ? anchors.slice() : [anchors] : [];
-    // a self-issued last certificate may be the trust anchor itself, whose
-    // constraints don't apply to it, or one the anchor signed (such as for
-    // a key rollover), to which they do
-    var lastDer = last.isIssuer(last) ? asn1.toDer(pki.certificateToAsn1(last)).getBytes() : null;
-    for (var ai = 0; ai < anchors.length; ++ai) {
-      var anchorNc = _getNameConstraints(anchors[ai]);
-      if (anchorNc.length > 0 && (lastDer === null || lastDer !== asn1.toDer(pki.certificateToAsn1(anchors[ai])).getBytes())) {
-        var anchorVerified = false;
-        try {
-          anchorVerified = anchors[ai].verify(last);
-        } catch (ex) {
-          // not the issuer
-        }
-        for (var an = 0; anchorVerified && an < anchorNc.length; ++an) {
-          ncList.push(anchorNc[an]);
-        }
-      }
-    }
-  }
-  for (var ci = certs.length - 1; ci >= 0; --ci) {
-    ncCount[ci] = ncList.length;
-    var certNc = ci > 0 ? _getNameConstraints(certs[ci]) : [];
-    for (var cn = 0; cn < certNc.length; ++cn) {
-      ncList.push(certNc[cn]);
-    }
   }
 
   // verify each cert in the chain using its parent, where the parent
@@ -96317,9 +96001,10 @@ pki.verifyCertificateChain = function (caStore, chain, options) {
         // where an old intermediate certificate seems to have a matching parent
         // but none of the parents actually verify ... but the intermediate
         // is in the CA and it should pass this check; needs investigation
-        // copy the CA store's array so that shift() below does not remove
-        // certificates from the store
-        var parents = forge.util.isArray(parent) ? parent.slice() : [parent];
+        var parents = parent;
+        if (!forge.util.isArray(parents)) {
+          parents = [parents];
+        }
 
         // try to verify with each possible parent (typically only one)
         var verified = false;
@@ -96358,40 +96043,25 @@ pki.verifyCertificateChain = function (caStore, chain, options) {
       };
     }
 
-    // 5. check names with permitted names tree
-    // 6. check names against excluded names tree
-    // (skipped for self-issued certificates that are not the final one)
-    if (error === null && (first || !cert.isIssuer(cert))) {
-      error = _checkNameConstraints(cert, ncList, ncCount[depth], first, ncWork);
-    }
+    // 5. TODO: check names with permitted names tree
 
-    // 7. check for duplicate and unsupported critical extensions
+    // 6. TODO: check names against excluded names tree
+
+    // 7. check for unsupported critical extensions
     if (error === null) {
       // supported extensions
       var se = {
         keyUsage: true,
-        basicConstraints: true,
-        nameConstraints: true
+        basicConstraints: true
       };
-      var seen = {};
       for (var i = 0; error === null && i < cert.extensions.length; ++i) {
         var ext = cert.extensions[i];
-        // RFC 5280 4.2: at most one instance of each extension, otherwise
-        // the copy checked here may not be the one an application uses;
-        // only id-ce-nameConstraints (2.5.29.30) and id-ce-basicConstraints
-        // (2.5.29.19) are enforced, not the deprecated OIDs with those names
-        if (ext.id in seen) {
-          error = {
-            message: 'Certificate has a duplicate extension.',
-            error: pki.certificateError.bad_certificate
-          };
-        } else if (ext.critical && (!(ext.name in se) || ext.name === 'nameConstraints' && ext.id !== '2.5.29.30' || ext.name === 'basicConstraints' && ext.id !== '2.5.29.19')) {
+        if (ext.critical && !(ext.name in se)) {
           error = {
             message: 'Certificate has an unsupported critical extension.',
             error: pki.certificateError.unsupported_certificate
           };
         }
-        seen[ext.id] = true;
       }
     }
 
@@ -96399,11 +96069,7 @@ pki.verifyCertificateChain = function (caStore, chain, options) {
     // remaining in chain with no parent or is self-signed
     if (error === null && (!first || chain.length === 0 && (!parent || selfSigned))) {
       // first check keyUsage extension and then basic constraints
-      // (by id: deprecated OIDs are also named 'basicConstraints', but only
-      // id-ce-basicConstraints 2.5.29.19 is valid, RFC 5280 4.2.1.9)
-      var bcExt = cert.getExtension({
-        id: '2.5.29.19'
-      });
+      var bcExt = cert.getExtension('basicConstraints');
       var keyUsageExt = cert.getExtension('keyUsage');
       if (keyUsageExt !== null) {
         // keyCertSign must be true and there must be a basic
@@ -96431,9 +96097,10 @@ pki.verifyCertificateChain = function (caStore, chain, options) {
           error: pki.certificateError.bad_certificate
         };
       }
-      // check pathLenConstraint (if it exists) regardless of whether the
-      // keyUsage extension is present (RFC 5280 6.1.4)
-      if (error === null && bcExt !== null && 'pathLenConstraint' in bcExt) {
+      // if error is not null and keyUsage is available, then we know it
+      // has keyCertSign and there is a basic constraints extension too,
+      // which means we can check pathLenConstraint (if it exists)
+      if (error === null && keyUsageExt !== null && 'pathLenConstraint' in bcExt) {
         // pathLen is the maximum # of intermediate CA certs that can be
         // found between the current certificate and the end-entity (depth 0)
         // certificate; this number does not include the end-entity (depth 0,
@@ -96501,12 +96168,10 @@ var hasMap = typeof Map === 'function' && Map.prototype;
 var mapSizeDescriptor = Object.getOwnPropertyDescriptor && hasMap ? Object.getOwnPropertyDescriptor(Map.prototype, 'size') : null;
 var mapSize = hasMap && mapSizeDescriptor && typeof mapSizeDescriptor.get === 'function' ? mapSizeDescriptor.get : null;
 var mapForEach = hasMap && Map.prototype.forEach;
-var mapEntries = hasMap && Map.prototype.entries;
 var hasSet = typeof Set === 'function' && Set.prototype;
 var setSizeDescriptor = Object.getOwnPropertyDescriptor && hasSet ? Object.getOwnPropertyDescriptor(Set.prototype, 'size') : null;
 var setSize = hasSet && setSizeDescriptor && typeof setSizeDescriptor.get === 'function' ? setSizeDescriptor.get : null;
 var setForEach = hasSet && Set.prototype.forEach;
-var setValues = hasSet && Set.prototype.values;
 var hasWeakMap = typeof WeakMap === 'function' && WeakMap.prototype;
 var weakMapHas = hasWeakMap ? WeakMap.prototype.has : null;
 var hasWeakSet = typeof WeakSet === 'function' && WeakSet.prototype;
@@ -96526,43 +96191,17 @@ var $concat = Array.prototype.concat;
 var $join = Array.prototype.join;
 var $arrSlice = Array.prototype.slice;
 var $floor = Math.floor;
-var $max = Math.max;
-var $min = Math.min;
-var $round = Math.round;
-var $sqrt = Math.sqrt;
 var bigIntValueOf = typeof BigInt === 'function' ? BigInt.prototype.valueOf : null;
 var gOPS = Object.getOwnPropertySymbols;
 var symToString = typeof Symbol === 'function' && _typeof(Symbol.iterator) === 'symbol' ? Symbol.prototype.toString : null;
 var hasShammedSymbols = typeof Symbol === 'function' && _typeof(Symbol.iterator) === 'object';
 // ie, `has-tostringtag/shams
-var toStringTag = typeof Symbol === 'function' && Symbol.toStringTag && (hasShammedSymbols ? _typeof(Symbol.toStringTag) === 'object' : _typeof(Symbol.toStringTag) === 'symbol') ? Symbol.toStringTag : null;
+var toStringTag = typeof Symbol === 'function' && Symbol.toStringTag && (_typeof(Symbol.toStringTag) === hasShammedSymbols ? 'object' : 'symbol') ? Symbol.toStringTag : null;
 var isEnumerable = Object.prototype.propertyIsEnumerable;
 var gPO = (typeof Reflect === 'function' ? Reflect.getPrototypeOf : Object.getPrototypeOf) || ([].__proto__ === Array.prototype // eslint-disable-line no-proto
 ? function (O) {
   return O.__proto__; // eslint-disable-line no-proto
 } : null);
-var mapIteratorNext = mapEntries && gPO ? gPO(mapEntries.call(new Map())).next : null;
-var setIteratorNext = setValues && gPO ? gPO(setValues.call(new Set())).next : null;
-
-// TODO: replace with `which-typed-array`, and `call-bound` for `TypedArray.prototype.length`
-/* global Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array */
-var typedArrayProto = typeof Uint8Array === 'function' && gPO ? gPO(Uint8Array.prototype) : null;
-var typedArrayTag = typedArrayProto && toStringTag ? getterOf(typedArrayProto, toStringTag) : null;
-var typedArrayLength = typedArrayProto ? getterOf(typedArrayProto, 'length') : null;
-var typedArrayToString = /^\[object (?:Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|Float16|Float32|Float64|BigInt64|BigUint64)Array\]$/;
-var typedArrayLengths = {
-  __proto__: null
-};
-if (!typedArrayLength) {
-  var TypedArrays = [typeof Int8Array === 'function' && Int8Array, typeof Uint8Array === 'function' && Uint8Array, typeof Uint8ClampedArray === 'function' && Uint8ClampedArray, typeof Int16Array === 'function' && Int16Array, typeof Uint16Array === 'function' && Uint16Array, typeof Int32Array === 'function' && Int32Array, typeof Uint32Array === 'function' && Uint32Array, typeof Float32Array === 'function' && Float32Array, typeof Float64Array === 'function' && Float64Array];
-  for (var ta = 0; ta < TypedArrays.length; ta++) {
-    var TypedArray = TypedArrays[ta];
-    var lengthGetter = TypedArray && getterOf(TypedArray.prototype, 'length');
-    if (lengthGetter) {
-      typedArrayLengths[toStr(new TypedArray(0))] = lengthGetter;
-    }
-  }
-}
 function addNumericSeparator(num, str) {
   if (num === Infinity || num === -Infinity || num !== num || num && num > -1000 && num < 1000 || $test.call(/e/, str)) {
     return str;
@@ -96579,7 +96218,6 @@ function addNumericSeparator(num, str) {
   return $replace.call(str, sepRegex, '$&_');
 }
 var utilInspect = __nccwpck_require__(5259);
-var getStringWidth = __nccwpck_require__(6358);
 var inspectCustom = utilInspect.custom;
 var inspectSymbol = isSymbol(inspectCustom) ? inspectCustom : null;
 var quotes = {
@@ -96592,19 +96230,14 @@ var quoteREs = {
   'double': /(["\\])/g,
   single: /(['\\])/g
 };
-module.exports = function inspect_(obj, options, depth, seen, breakState) {
-  // eslint-disable-line max-params
+module.exports = function inspect_(obj, options, depth, seen) {
   var opts = options || {};
   if (has(opts, 'quoteStyle') && !has(quotes, opts.quoteStyle)) {
     throw new TypeError('option "quoteStyle" must be "single" or "double"');
   }
   if (has(opts, 'maxStringLength') && (typeof opts.maxStringLength === 'number' ? opts.maxStringLength < 0 && opts.maxStringLength !== Infinity : opts.maxStringLength !== null)) {
-    throw new TypeError('option "maxStringLength", if provided, must be a non-negative integer, Infinity, or `null`');
+    throw new TypeError('option "maxStringLength", if provided, must be a positive integer, Infinity, or `null`');
   }
-  if (has(opts, 'maxCollectionLength') && opts.maxCollectionLength !== null && opts.maxCollectionLength !== Infinity && !(typeof opts.maxCollectionLength === 'number' && opts.maxCollectionLength >= 0 && $floor(opts.maxCollectionLength) === opts.maxCollectionLength)) {
-    throw new TypeError('option "maxCollectionLength", if provided, must be a non-negative integer, Infinity, or `null`');
-  }
-  var maxCollectionLength = typeof opts.maxCollectionLength === 'number' ? opts.maxCollectionLength : Infinity;
   var customInspect = has(opts, 'customInspect') ? opts.customInspect : true;
   if (typeof customInspect !== 'boolean' && customInspect !== 'symbol') {
     throw new TypeError('option "customInspect", if provided, must be `true`, `false`, or `\'symbol\'`');
@@ -96616,13 +96249,6 @@ module.exports = function inspect_(obj, options, depth, seen, breakState) {
     throw new TypeError('option "numericSeparator", if provided, must be `true` or `false`');
   }
   var numericSeparator = opts.numericSeparator;
-  if (has(opts, 'multilineStrings') && typeof opts.multilineStrings !== 'boolean') {
-    throw new TypeError('option "multilineStrings", if provided, must be `true` or `false`');
-  }
-  var hasBreakLength = has(opts, 'breakLength');
-  if (hasBreakLength && opts.breakLength !== Infinity && (typeof opts.breakLength !== 'number' || opts.breakLength < 0 || parseInt(opts.breakLength, 10) !== opts.breakLength)) {
-    throw new TypeError('option "breakLength", if provided, must be a non-negative integer or `Infinity`');
-  }
   if (typeof obj === 'undefined') {
     return 'undefined';
   }
@@ -96653,67 +96279,32 @@ module.exports = function inspect_(obj, options, depth, seen, breakState) {
   if (depth >= maxDepth && maxDepth > 0 && _typeof(obj) === 'object') {
     return isArray(obj) ? '[Array]' : '[Object]';
   }
-  var indent = getIndent(hasBreakLength && (typeof opts.indent === 'undefined' || opts.indent === null) ? {
-    indent: 2
-  } : opts, depth);
-  var layout = hasBreakLength ? {
-    breakLength: opts.breakLength,
-    depth: depth,
-    indent: indent,
-    maxCollectionLength: maxCollectionLength,
-    state: breakState || {
-      currentDepth: depth
-    }
-  } : null;
+  var indent = getIndent(opts, depth);
   if (typeof seen === 'undefined') {
     seen = [];
   } else if (indexOf(seen, obj) >= 0) {
     return '[Circular]';
   }
   function inspect(value, from, noIndent) {
-    var nextSeen = seen;
     if (from) {
-      nextSeen = $arrSlice.call(seen);
-      nextSeen.push(from);
+      seen = $arrSlice.call(seen);
+      seen.push(from);
     }
-    if (noIndent && !layout) {
+    if (noIndent) {
       var newOpts = {
         depth: opts.depth
       };
       if (has(opts, 'quoteStyle')) {
         newOpts.quoteStyle = opts.quoteStyle;
       }
-      if (has(opts, 'maxCollectionLength')) {
-        newOpts.maxCollectionLength = opts.maxCollectionLength;
-      }
-      return inspect_(value, newOpts, depth + 1, nextSeen);
+      return inspect_(value, newOpts, depth + 1, seen);
     }
-    return inspect_(value, opts, depth + 1, nextSeen, layout ? layout.state : breakState);
-  }
-
-  // like `util.inspect`, track the depth of the most recently entered non-empty object, so a container only fits on one line when few levels are nested below it
-  function enter() {
-    if (layout) {
-      var previousDepth = layout.state.currentDepth;
-      layout.state.currentDepth = depth;
-      return previousDepth;
-    }
-    return null;
-  }
-  function leaveIfEmpty(entries, previousDepth) {
-    if (layout && entries.length === 0) {
-      layout.state.currentDepth = previousDepth;
-    }
+    return inspect_(value, opts, depth + 1, seen);
   }
   if (typeof obj === 'function' && !isRegExp(obj)) {
     // in older engines, regexes are callable
     var name = nameOf(obj);
-    var fnDepth = enter();
     var keys = arrObjKeys(obj, inspect);
-    leaveIfEmpty(keys, fnDepth);
-    if (layout && keys.length > 0) {
-      return breakLines(keys, bracesOf('{', '}', '[Function' + (name ? ': ' + name : ' (anonymous)') + ']', ' '), layout);
-    }
     return '[Function' + (name ? ': ' + name : ' (anonymous)') + ']' + (keys.length > 0 ? ' { ' + $join.call(keys, ', ') + ' }' : '');
   }
   if (isSymbol(obj)) {
@@ -96737,28 +96328,19 @@ module.exports = function inspect_(obj, options, depth, seen, breakState) {
     if (obj.length === 0) {
       return '[]';
     }
-    enter();
-    var xs = arrObjKeys(obj, inspect, maxCollectionLength);
-    if (layout) {
-      return breakLines(xs, bracesOf('[', ']', '', ' '), layout, obj);
-    }
+    var xs = arrObjKeys(obj, inspect);
     if (indent && !singleLineValues(xs)) {
       return '[' + indentedJoin(xs, indent) + ']';
     }
     return '[ ' + $join.call(xs, ', ') + ' ]';
   }
   if (isError(obj)) {
-    var errorDepth = enter();
     var parts = arrObjKeys(obj, inspect);
     if (!('cause' in Error.prototype) && 'cause' in obj && !isEnumerable.call(obj, 'cause')) {
-      parts = $concat.call(['[cause]: ' + inspect(obj.cause)], parts);
+      return '{ [' + String(obj) + '] ' + $join.call($concat.call('[cause]: ' + inspect(obj.cause), parts), ', ') + ' }';
     }
-    leaveIfEmpty(parts, errorDepth);
     if (parts.length === 0) {
       return '[' + String(obj) + ']';
-    }
-    if (layout) {
-      return breakLines(parts, bracesOf('{ [' + String(obj) + ']', '}', '', ' '), layout);
     }
     return '{ [' + String(obj) + '] ' + $join.call(parts, ', ') + ' }';
   }
@@ -96773,55 +96355,21 @@ module.exports = function inspect_(obj, options, depth, seen, breakState) {
   }
   if (isMap(obj)) {
     var mapParts = [];
-    var mapDepth = enter();
-    if (mapIteratorNext && maxCollectionLength < mapSize.call(obj)) {
-      var mapIterator = mapEntries.call(obj);
-      var mapStep;
-      while (mapParts.length < maxCollectionLength && !(mapStep = mapIteratorNext.call(mapIterator)).done) {
-        mapParts.push(inspect(mapStep.value[0], obj, true) + ' => ' + inspect(mapStep.value[1], obj));
-      }
-    } else if (mapForEach) {
+    if (mapForEach) {
       mapForEach.call(obj, function (value, key) {
-        if (mapParts.length < maxCollectionLength) {
-          mapParts.push(inspect(key, obj, true) + ' => ' + inspect(value, obj));
-        }
+        mapParts.push(inspect(key, obj, true) + ' => ' + inspect(value, obj));
       });
     }
-    var mapLength = mapSize.call(obj);
-    if (maxCollectionLength !== Infinity && mapLength > mapParts.length) {
-      mapParts.push(moreItems(mapLength - mapParts.length));
-    }
-    leaveIfEmpty(mapParts, mapDepth);
-    if (layout) {
-      return breakLines(mapParts, bracesOf('Map (' + mapLength + ') {', '}', '', ''), layout);
-    }
-    return collectionOf('Map', mapLength, mapParts, indent);
+    return collectionOf('Map', mapSize.call(obj), mapParts, indent);
   }
   if (isSet(obj)) {
     var setParts = [];
-    var setDepth = enter();
-    if (setIteratorNext && maxCollectionLength < setSize.call(obj)) {
-      var setIterator = setValues.call(obj);
-      var setStep;
-      while (setParts.length < maxCollectionLength && !(setStep = setIteratorNext.call(setIterator)).done) {
-        setParts.push(inspect(setStep.value, obj));
-      }
-    } else if (setForEach) {
+    if (setForEach) {
       setForEach.call(obj, function (value) {
-        if (setParts.length < maxCollectionLength) {
-          setParts.push(inspect(value, obj));
-        }
+        setParts.push(inspect(value, obj));
       });
     }
-    var setLength = setSize.call(obj);
-    if (maxCollectionLength !== Infinity && setLength > setParts.length) {
-      setParts.push(moreItems(setLength - setParts.length));
-    }
-    leaveIfEmpty(setParts, setDepth);
-    if (layout) {
-      return breakLines(setParts, bracesOf('Set (' + setLength + ') {', '}', '', ''), layout);
-    }
-    return collectionOf('Set', setLength, setParts, indent);
+    return collectionOf('Set', setSize.call(obj), setParts, indent);
   }
   if (isWeakMap(obj)) {
     return weakCollectionOf('WeakMap');
@@ -96845,7 +96393,7 @@ module.exports = function inspect_(obj, options, depth, seen, breakState) {
     return markBoxed(inspect(String(obj)));
   }
   // note: in IE 8, sometimes `global !== window` but both are the prototypes of each other
-  /* global window */
+  /* eslint-env browser */
   if (typeof window !== 'undefined' && obj === window) {
     return '{ [object Window] }';
   }
@@ -96853,19 +96401,14 @@ module.exports = function inspect_(obj, options, depth, seen, breakState) {
     return '{ [object globalThis] }';
   }
   if (!isDate(obj) && !isRegExp(obj)) {
-    var objectDepth = enter();
-    var ys = arrObjKeys(obj, inspect, maxCollectionLength);
-    leaveIfEmpty(ys, objectDepth);
+    var ys = arrObjKeys(obj, inspect);
     var isPlainObject = gPO ? gPO(obj) === Object.prototype : obj instanceof Object || obj.constructor === Object;
-    var protoTag = (gPO ? gPO(obj) === null : !(obj instanceof Object)) ? 'null prototype' : '';
+    var protoTag = obj instanceof Object ? '' : 'null prototype';
     var stringTag = !isPlainObject && toStringTag && Object(obj) === obj && toStringTag in obj ? $slice.call(toStr(obj), 8, -1) : protoTag ? 'Object' : '';
     var constructorTag = isPlainObject || typeof obj.constructor !== 'function' ? '' : obj.constructor.name ? obj.constructor.name + ' ' : '';
     var tag = constructorTag + (stringTag || protoTag ? '[' + $join.call($concat.call([], stringTag || [], protoTag || []), ': ') + '] ' : '');
     if (ys.length === 0) {
       return tag + '{}';
-    }
-    if (layout) {
-      return breakLines(ys, bracesOf(tag + '{', '}', '', ' '), layout);
     }
     if (indent) {
       return tag + '{' + indentedJoin(ys, indent) + '}';
@@ -96942,26 +96485,6 @@ function has(obj, key) {
 }
 function toStr(obj) {
   return objectToString.call(obj);
-}
-function isTypedArray(obj) {
-  if (typedArrayTag) {
-    return !!typedArrayTag.call(obj);
-  }
-  return !toStringTag && $test.call(typedArrayToString, toStr(obj));
-}
-function getTypedArrayLength(obj) {
-  if (typedArrayLength) {
-    return typedArrayLength.call(obj);
-  }
-  var getter = typedArrayLengths[toStr(obj)];
-  return getter ? getter.call(obj) : obj.length;
-}
-function getterOf(obj, key) {
-  var descriptor = Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(obj, key) : null;
-  return descriptor && typeof descriptor.get === 'function' ? descriptor.get : null;
-}
-function moreItems(count) {
-  return '... ' + count + ' more item' + (count > 1 ? 's' : '');
 }
 function nameOf(f) {
   if (f.name) {
@@ -97072,7 +96595,7 @@ function inspectString(str, opts) {
   var quoteRE = quoteREs[opts.quoteStyle || 'single'];
   quoteRE.lastIndex = 0;
   // eslint-disable-next-line no-control-regex
-  var s = $replace.call($replace.call(str, quoteRE, '\\$1'), opts.multilineStrings ? /[\x00-\x09\x0b-\x1f]/g : /[\x00-\x1f]/g, lowbyte);
+  var s = $replace.call($replace.call(str, quoteRE, '\\$1'), /[\x00-\x1f]/g, lowbyte);
   return wrapQuotes(s, 'single', opts);
 }
 function lowbyte(c) {
@@ -97098,107 +96621,6 @@ function weakCollectionOf(type) {
 function collectionOf(type, size, entries, indent) {
   var joinedEntries = indent ? indentedJoin(entries, indent) : $join.call(entries, ', ');
   return type + ' (' + size + ') {' + joinedEntries + '}';
-}
-
-// the following three functions port the line-breaking logic of node's `util.inspect` (with its default `compact: 3`), from `lib/internal/util/inspect.js`
-function isBelowBreakLength(entries, start, breakLength) {
-  if (breakLength === Infinity) {
-    return singleLineValues(entries);
-  }
-  var totalLength = entries.length + start;
-  if (totalLength + entries.length > breakLength) {
-    return false;
-  }
-  for (var i = 0; i < entries.length; i++) {
-    totalLength += entries[i].length;
-    if (totalLength > breakLength) {
-      return false;
-    }
-  }
-  return true;
-}
-function padTo(str, width, atStart) {
-  var fill = width > str.length ? $join.call(Array(width - str.length + 1), ' ') : '';
-  return atStart ? fill + str : str + fill;
-}
-function groupArrayElements(entries, layout, value) {
-  var separatorSpace = 2; // a comma and a space
-  var totalLength = 0;
-  var maxLength = 0;
-  var outputLength = entries.length;
-  if (layout.maxCollectionLength < entries.length) {
-    outputLength -= 1; // leave the `... N more items` entry out of the grouping
-  }
-  var dataLen = [];
-  for (var i = 0; i < outputLength; i++) {
-    dataLen[i] = getStringWidth(entries[i]);
-    totalLength += dataLen[i] + separatorSpace;
-    if (maxLength < dataLen[i]) {
-      maxLength = dataLen[i];
-    }
-  }
-  var actualMax = maxLength + separatorSpace;
-  var indentationLvl = layout.indent.prev.length;
-  if (actualMax * 3 + indentationLvl >= layout.breakLength || totalLength / actualMax <= 5 && maxLength > 6) {
-    return entries;
-  }
-  var averageBias = $sqrt(actualMax - totalLength / entries.length);
-  var biasedMax = $max(actualMax - 3 - averageBias, 1);
-  var columns = $min($round($sqrt(2.5 * biasedMax * outputLength) / biasedMax), $floor((layout.breakLength - indentationLvl) / actualMax), 12,
-  // `compact` * 4
-  15);
-  if (columns <= 1) {
-    return entries;
-  }
-  var maxLineLength = [];
-  for (var c = 0; c < columns; c++) {
-    var lineMaxLength = 0;
-    for (var j = c; j < entries.length; j += columns) {
-      if (dataLen[j] > lineMaxLength) {
-        lineMaxLength = dataLen[j];
-      }
-    }
-    maxLineLength[c] = lineMaxLength + separatorSpace;
-  }
-  var numeric = true;
-  for (var k = 0; k < entries.length && numeric; k++) {
-    numeric = typeof value[k] === 'number' || typeof value[k] === 'bigint';
-  }
-  var grouped = [];
-  for (var row = 0; row < outputLength; row += columns) {
-    var max = $min(row + columns, outputLength);
-    var str = '';
-    var col = row;
-    for (; col < max - 1; col++) {
-      str += padTo(entries[col] + ', ', maxLineLength[col - row] + (entries[col].length - dataLen[col]), numeric);
-    }
-    var lastPadding = maxLineLength[col - row] + (entries[col].length - dataLen[col]) - separatorSpace;
-    str += numeric ? padTo(entries[col], lastPadding, true) : entries[col];
-    grouped.push(str);
-  }
-  if (outputLength < entries.length) {
-    grouped.push(entries[outputLength]);
-  }
-  return grouped;
-}
-
-// `padding` goes inside the braces only when the entries fit on one line
-function bracesOf(opening, closing, base, padding) {
-  return [opening, closing, base, padding];
-}
-function breakLines(entries, braces, layout, arrayValue) {
-  var output = arrayValue && entries.length > 6 ? groupArrayElements(entries, layout, arrayValue) : entries;
-  var base = braces[2] ? braces[2] + ' ' : '';
-  if (layout.state.currentDepth - layout.depth < 3 && output.length === entries.length) {
-    var start = output.length + layout.indent.prev.length + braces[0].length + braces[2].length + 10;
-    if (isBelowBreakLength(output, start, layout.breakLength)) {
-      var joined = $join.call(output, ', ');
-      if (indexOf(joined, '\n') < 0) {
-        return base + braces[0] + braces[3] + joined + braces[3] + braces[1];
-      }
-    }
-  }
-  return base + braces[0] + indentedJoin(output, layout.indent) + braces[1];
 }
 function singleLineValues(xs) {
   for (var i = 0; i < xs.length; i++) {
@@ -97229,27 +96651,14 @@ function indentedJoin(xs, indent) {
   var lineJoiner = '\n' + indent.prev + indent.base;
   return lineJoiner + $join.call(xs, ',' + lineJoiner) + '\n' + indent.prev;
 }
-function arrObjKeys(obj, inspect, maxLength) {
+function arrObjKeys(obj, inspect) {
   var isArr = isArray(obj);
-  var limit = typeof maxLength === 'number' ? maxLength : Infinity;
-  var typedLength = !isArr && limit !== Infinity && isTypedArray(obj) ? getTypedArrayLength(obj) : null;
-  if (typeof typedLength !== 'number' || typedLength <= limit) {
-    typedLength = null;
-  }
   var xs = [];
   if (isArr) {
-    xs.length = obj.length < limit ? obj.length : limit;
-    for (var i = 0; i < obj.length && i < limit; i++) {
+    xs.length = obj.length;
+    for (var i = 0; i < obj.length; i++) {
       xs[i] = has(obj, i) ? inspect(obj[i], obj) : '';
     }
-    if (obj.length > limit) {
-      xs.push(moreItems(obj.length - limit));
-    }
-  } else if (typedLength !== null) {
-    for (var t = 0; t < limit; t++) {
-      xs.push(t + ': ' + inspect(obj[t], obj));
-    }
-    xs.push(moreItems(typedLength - limit));
   }
   var syms = typeof gOPS === 'function' ? gOPS(obj) : [];
   var symMap;
@@ -97265,9 +96674,6 @@ function arrObjKeys(obj, inspect, maxLength) {
       continue;
     } // eslint-disable-line no-restricted-syntax, no-continue
     if (isArr && String(Number(key)) === key && key < obj.length) {
-      continue;
-    } // eslint-disable-line no-restricted-syntax, no-continue
-    if (typedLength !== null && String(Number(key)) === key && key < typedLength) {
       continue;
     } // eslint-disable-line no-restricted-syntax, no-continue
     if (hasShammedSymbols && symMap['$' + key] instanceof Symbol) {
@@ -97291,94 +96697,235 @@ function arrObjKeys(obj, inspect, maxLength) {
 
 /***/ }),
 
-/***/ 6358:
-/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
-
-var $charCodeAt = String.prototype.charCodeAt;
-var $indexOf = String.prototype.indexOf;
-var $normalize = String.prototype.normalize;
-var $slice = String.prototype.slice;
-var $split = String.prototype.split;
-var $floor = Math.floor;
-var $parseInt = parseInt;
-var ranges = __nccwpck_require__(3168);
-var starts = [];
-var ends = [];
-var widths = [];
-var tokens = $split.call(ranges, ',');
-var previousEnd = -1;
-for (var t = 0; t < tokens.length; t++) {
-  var dot = $indexOf.call(tokens[t], '.');
-  starts[t] = previousEnd + 1 + $parseInt($slice.call(tokens[t], 1, dot), 36);
-  previousEnd = starts[t] + $parseInt($slice.call(tokens[t], dot + 1), 36);
-  ends[t] = previousEnd;
-  widths[t] = Number($slice.call(tokens[t], 0, 1));
-}
-function codePointWidth(code) {
-  var low = 0;
-  var high = starts.length - 1;
-  while (low <= high) {
-    var mid = $floor((low + high) / 2);
-    if (code < starts[mid]) {
-      high = mid - 1;
-    } else if (code > ends[mid]) {
-      low = mid + 1;
-    } else {
-      return widths[mid];
-    }
-  }
-  return 1;
-}
-function unicodeWidth(str) {
-  var width = 0;
-  for (var i = 0; i < str.length; i++) {
-    var code = $charCodeAt.call(str, i);
-    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < str.length) {
-      var next = $charCodeAt.call(str, i + 1);
-      if (next >= 0xDC00 && next <= 0xDFFF) {
-        code = (code - 0xD800) * 0x400 + (next - 0xDC00) + 0x10000;
-        i += 1;
-      }
-    }
-    width += codePointWidth(code);
-  }
-  return width;
-}
-
-// like node, only the part of the string after its first non-ASCII character is NFC-normalized and looked up
-module.exports = function getStringWidth(str) {
-  var width = 0;
-  for (var i = 0; i < str.length; i++) {
-    var code = $charCodeAt.call(str, i);
-    if (code >= 127) {
-      var rest = $slice.call(str, i);
-      return width + unicodeWidth($normalize ? $normalize.call(rest, 'NFC') : rest);
-    }
-    width += code >= 32 ? 1 : 0;
-  }
-  return width;
-};
-
-/***/ }),
-
-/***/ 3168:
-/***/ ((module) => {
-
-/*
- * generated by `npm run generate:string-width`; do not edit.
- * display widths of code points, as computed by node's ICU-based `getStringWidth`, for Unicode 17.0.
- * every code point not in a range has width 1. each comma-separated range is: its width, then (in base 36) the gap since the previous range ended, a dot, and its length minus 1.
- */
-
-var $join = Array.prototype.join;
-module.exports = $join.call(['00.v,02n.w,0gw.33,07n.6,07b.18,01.0,01.1,01.1,01.0,01k.5,0a.a,01.0,01a.k,0g.0,02t.7,01.5,02.1,01.3,', '0x.0,01.0,0u.q,02j.a,01m.8,09.0,0o.3,01.8,01.2,01.4,017.2,01g.1,05.8,016.1k,01j.0,01.0,04.7,04.0,', '03.6,0a.1,0t.0,01m.0,04.3,08.0,0k.1,0q.0,02.1,01l.0,04.1,04.1,02.2,03.0,0u.1,03.0,0b.1,01l.0,04.4,', '01.1,04.0,0k.1,0m.5,01.0,01m.0,02.0,01.3,08.0,07.1,0b.1,0u.0,01p.0,0c.0,01e.0,03.0,01j.0,01.2,05.2,', '01.3,07.1,0b.1,0t.0,01m.0,02.0,06.0,05.1,0k.1,0s.1,01l.1,04.3,08.0,0k.1,0t.0,020.0,07.2,01.0,02i.0,', '02.6,0c.7,02q.0,02.8,0b.6,021.1,0r.0,01.0,01.0,01j.d,01.4,01.1,05.a,01.z,09.0,02u.3,01.5,01.1,02.1,', '0p.1,04.2,0g.3,0d.0,02.1,06.0,0f.0,22q.2n,0e5.2,0qa.2,0t.1,0u.1,0u.1,01s.1,01.6,08.0,02.a,09.0,', '019.4,039.1,0y.0,03a.2,04.1,09.0,06.2,063.1,02.0,01m.0,01.6,01.0,01.0,02.7,06.9,02.0,01c.19,02.b,', '0k.3,01c.0,01.4,01.0,05.0,014.8,0c.1,0w.3,02.1,01.2,01k.0,01.1,03.0,01.2,01m.7,02.1,048.2,01.c,01.6,', '04.0,06.0,03.1,05i.1r,0ej.4,0q.4,01d.4,01.9,02o.w,2fd.1,2d.1,25a.3,23.0,22.0,2eh.1,2l.1,2q.7,2g.b,', '217.0,2a.5,23.0,2d.0,28.1,2h.1,25.1,28.0,25.0,2l.0,27.1,21.0,24.0,22.0,27.0,24.1,2s.0,2z.0,21.0,', '24.2,21.0,21p.2,2o.0,2e.0,2nv.1,21f.0,24.0,0bd.2,03x.0,02o.v,23k.p,21.2g,2c.5x,2q.26,22.2d,22.2u,', '25.16,21.2l,21.2d,29.1b,21.13,28.mkc,23.1i,0bs.3,01.9,0w.1,028.1,07k.0,03.0,04.0,0p.1,05.0,047.1,', '0q.h,0d.0,012.7,0p.a,2e.s,03.2,01c.0,02.3,02.1,013.0,01v.5,02.1,02.1,0c.0,08.0,01b.0,01f.0,01.2,', '02.1,05.1,01.0,016.1,08.0,06m.0,02.0,04.0,2i.8mb,26l8.e7,0u.0,0kh.f,20.9,06.f,20.y,21.i,21.3,043.0,', '21.2n,23j.6,0i.2,0e9.0,06a.0,045.4,01ae.2,01.1,05.3,014.2,04.0,04l.1,0fx.3,01t.4,08t.1,025.5,01y.a,', '01d.3,03f.0,01i.e,015.0,02.1,0a.2,01d.3,02.1,02.0,04.0,0a.0,01e.2,010.4,01.7,01q.0,0c.1,01g.8,0a.3,', '02.0,02n.2,02.0,01.1,06.0,02.0,04d.0,03.7,0l.1,01l.1,03.0,011.6,03.4,01y.5,0d.0,01.0,01.0,0e.1,', '02d.7,02.2,01.0,0n.0,02c.5,01.0,04.1,01.1,06m.3,06.1,01.1,0r.1,02d.7,02.0,01.1,02y.0,01.0,02.5,01.0,', '02t.0,01.0,02.3,01.4,077.8,01.1,074.1,01.0,04.0,040.3,02.1,04.0,0w.9,014.5,02.3,08.0,09.5,02.2,', '01a.c,01.1,05i.0,01.2,01.0,05l.6,01.5,01.0,02a.l,02.6,01.1,01.1,03e.5,03.0,01.1,01.6,01.0,020.1,', '03.0,01.0,09n.1,0b.1,01g.4,05.0,01.0,0n.0,0445.g,06.e,08ug.b,03.2,01xc.4,01n.6,0t4.0,01r.3,225.4,', '2b.6,29.5p1,215.v,22p.36,26pp.3,21.6,21.1,21.82,2f.0,2t.2,22.0,2e.3,28.az,01wh.1,01.3,03mk.19,02.m,', '2ev.1,30.4,02.2,09.f,02.6,0u.3,2d.1,30.3,03l.2,257.2e,29.m,01ah.1i,04.1d,08.0,0e.0,0m.4,01.e,011s.6,', '01.g,02.6,01.1,01.4,02s.0,04g.6,0af.0,01p.3,0e4.3,072.1,06r.0,02.0,07.1,05.0,0d6.6,031.6,21bt.0,', '25m.0,25a.0,22.9,223.s,2d.17,24.8,27.1,2e.5,24a.w,2c.8,21.1x,21.l,2c.16,24.4,2c.g,23.0,23.1y,21.0,', '21.56,22.1q,2d.3,21.n,2i.0,2q.1,2d.0,22e.2c,21c.1x,26.0,23.2,22.3,23.3,2b.1,27.8,26b.b,24.0,27v.1a,', '21.9,21.54,234.c,23.a,23.1k,21.0,24.f,22.b,24.9,2zr.1ekd,22.1ekd,0e1oj.0,0u.2n,03k.6n'], '');
-
-/***/ }),
-
 /***/ 5259:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 module.exports = __nccwpck_require__(9023).inspect;
+
+/***/ }),
+
+/***/ 5507:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+"use strict";
+/*!
+ * on-finished
+ * Copyright(c) 2013 Jonathan Ong
+ * Copyright(c) 2014 Douglas Christopher Wilson
+ * MIT Licensed
+ */
+
+
+
+/**
+ * Module exports.
+ * @public
+ */
+module.exports = onFinished;
+module.exports.isFinished = isFinished;
+
+/**
+ * Module dependencies.
+ * @private
+ */
+
+var asyncHooks = tryRequireAsyncHooks();
+var first = __nccwpck_require__(3210);
+
+/**
+ * Variables.
+ * @private
+ */
+
+/* istanbul ignore next */
+var defer = typeof setImmediate === 'function' ? setImmediate : function (fn) {
+  process.nextTick(fn.bind.apply(fn, arguments));
+};
+
+/**
+ * Invoke callback when the response has finished, useful for
+ * cleaning up resources afterwards.
+ *
+ * @param {object} msg
+ * @param {function} listener
+ * @return {object}
+ * @public
+ */
+
+function onFinished(msg, listener) {
+  if (isFinished(msg) !== false) {
+    defer(listener, null, msg);
+    return msg;
+  }
+
+  // attach the listener to the message
+  attachListener(msg, wrap(listener));
+  return msg;
+}
+
+/**
+ * Determine if message is already finished.
+ *
+ * @param {object} msg
+ * @return {boolean}
+ * @public
+ */
+
+function isFinished(msg) {
+  var socket = msg.socket;
+  if (typeof msg.finished === 'boolean') {
+    // OutgoingMessage
+    return Boolean(msg.finished || socket && !socket.writable);
+  }
+  if (typeof msg.complete === 'boolean') {
+    // IncomingMessage
+    return Boolean(msg.upgrade || !socket || !socket.readable || msg.complete && !msg.readable);
+  }
+
+  // don't know
+  return undefined;
+}
+
+/**
+ * Attach a finished listener to the message.
+ *
+ * @param {object} msg
+ * @param {function} callback
+ * @private
+ */
+
+function attachFinishedListener(msg, callback) {
+  var eeMsg;
+  var eeSocket;
+  var finished = false;
+  function onFinish(error) {
+    eeMsg.cancel();
+    eeSocket.cancel();
+    finished = true;
+    callback(error);
+  }
+
+  // finished on first message event
+  eeMsg = eeSocket = first([[msg, 'end', 'finish']], onFinish);
+  function onSocket(socket) {
+    // remove listener
+    msg.removeListener('socket', onSocket);
+    if (finished) return;
+    if (eeMsg !== eeSocket) return;
+
+    // finished on first socket event
+    eeSocket = first([[socket, 'error', 'close']], onFinish);
+  }
+  if (msg.socket) {
+    // socket already assigned
+    onSocket(msg.socket);
+    return;
+  }
+
+  // wait for socket to be assigned
+  msg.on('socket', onSocket);
+  if (msg.socket === undefined) {
+    // istanbul ignore next: node.js 0.8 patch
+    patchAssignSocket(msg, onSocket);
+  }
+}
+
+/**
+ * Attach the listener to the message.
+ *
+ * @param {object} msg
+ * @return {function}
+ * @private
+ */
+
+function attachListener(msg, listener) {
+  var attached = msg.__onFinished;
+
+  // create a private single listener with queue
+  if (!attached || !attached.queue) {
+    attached = msg.__onFinished = createListener(msg);
+    attachFinishedListener(msg, attached);
+  }
+  attached.queue.push(listener);
+}
+
+/**
+ * Create listener on message.
+ *
+ * @param {object} msg
+ * @return {function}
+ * @private
+ */
+
+function createListener(msg) {
+  function listener(err) {
+    if (msg.__onFinished === listener) msg.__onFinished = null;
+    if (!listener.queue) return;
+    var queue = listener.queue;
+    listener.queue = null;
+    for (var i = 0; i < queue.length; i++) {
+      queue[i](err, msg);
+    }
+  }
+  listener.queue = [];
+  return listener;
+}
+
+/**
+ * Patch ServerResponse.prototype.assignSocket for node.js 0.8.
+ *
+ * @param {ServerResponse} res
+ * @param {function} callback
+ * @private
+ */
+
+// istanbul ignore next: node.js 0.8 patch
+function patchAssignSocket(res, callback) {
+  var assignSocket = res.assignSocket;
+  if (typeof assignSocket !== 'function') return;
+
+  // res.on('socket', callback) is broken in 0.8
+  res.assignSocket = function _assignSocket(socket) {
+    assignSocket.call(this, socket);
+    callback(socket);
+  };
+}
+
+/**
+ * Try to require async_hooks
+ * @private
+ */
+
+function tryRequireAsyncHooks() {
+  try {
+    return __nccwpck_require__(290);
+  } catch (e) {
+    return {};
+  }
+}
+
+/**
+ * Wrap function with async resource, if possible.
+ * AsyncResource.bind static method backported.
+ * @private
+ */
+
+function wrap(fn) {
+  var res;
+
+  // create anonymous resource
+  if (asyncHooks.AsyncResource) {
+    res = new asyncHooks.AsyncResource(fn.name || 'bound-anonymous-fn');
+  }
+
+  // incompatible node.js
+  if (!res || !res.runInAsyncScope) {
+    return fn;
+  }
+
+  // return bound function
+  return res.runInAsyncScope.bind(res, fn, null);
+}
 
 /***/ }),
 
@@ -97895,11 +97442,6 @@ function trustMulti(subnets) {
   return function trust(addr) {
     if (!isip(addr)) return false;
     var ip = parseip(addr);
-    if (ip.kind() === 'ipv6' && ip.isIPv4MappedAddress()) {
-      // Canonicalize IPv4-mapped candidates to IPv4 so a mapped address
-      // cannot bypass the cross-family guard via the same-family path
-      ip = ip.toIPv4Address();
-    }
     var ipconv;
     var kind = ip.kind();
     for (var i = 0; i < subnets.length; i++) {
@@ -97913,19 +97455,11 @@ function trustMulti(subnets) {
           // Incompatible IP addresses
           continue;
         }
-        if (subnetkind !== 'ipv4' && !(subnetrange >= 96 && subnetip.isIPv4MappedAddress())) {
-          // IPv6 subnet only spans IPv4 when it is a mapped subnet whose
-          // prefix covers the ::ffff: marker; otherwise it must not match IPv4
-          continue;
-        }
         if (!ipconv) {
           // Convert IP to match subnet IP kind
           ipconv = subnetkind === 'ipv4' ? ip.toIPv4Address() : ip.toIPv4MappedAddress();
         }
         trusted = ipconv;
-      } else if (kind === 'ipv6' && subnetip.isIPv4MappedAddress()) {
-        // A native IPv6 candidate cannot match an IPv4-mapped subnet
-        continue;
       }
       if (trusted.match(subnetip, subnetrange)) {
         return true;
@@ -97950,28 +97484,15 @@ function trustSingle(subnet) {
   return function trust(addr) {
     if (!isip(addr)) return false;
     var ip = parseip(addr);
-    if (ip.kind() === 'ipv6' && ip.isIPv4MappedAddress()) {
-      // Canonicalize IPv4-mapped candidates to IPv4 so a mapped address
-      // cannot bypass the cross-family guard via the same-family path
-      ip = ip.toIPv4Address();
-    }
     var kind = ip.kind();
     if (kind !== subnetkind) {
       if (subnetisipv4 && !ip.isIPv4MappedAddress()) {
         // Incompatible IP addresses
         return false;
       }
-      if (!subnetisipv4 && !(subnetrange >= 96 && subnetip.isIPv4MappedAddress())) {
-        // IPv6 subnet only spans IPv4 when it is a mapped subnet whose
-        // prefix covers the ::ffff: marker; otherwise it must not match IPv4
-        return false;
-      }
 
       // Convert IP to match subnet IP kind
       ip = subnetisipv4 ? ip.toIPv4Address() : ip.toIPv4MappedAddress();
-    } else if (kind === 'ipv6' && subnetip.isIPv4MappedAddress()) {
-      // A native IPv6 candidate cannot match an IPv4-mapped subnet
-      return false;
     }
     return ip.match(subnetip, subnetrange);
   };
@@ -98030,66 +97551,9 @@ module.exports = {
 "use strict";
 
 
-function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-var getSideChannel = __nccwpck_require__(7890);
 var utils = __nccwpck_require__(1126);
 var has = Object.prototype.hasOwnProperty;
 var isArray = Array.isArray;
-var getPrototypeOf = Object.getPrototypeOf;
-var fromCharCode = String.fromCharCode;
-var isPlainContainer = function isPlainContainer(value) {
-  if (!value || _typeof(value) !== 'object') {
-    return false;
-  }
-  if (isArray(value)) {
-    return true;
-  }
-  var proto = getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
-var emptyCopyOf = function emptyCopyOf(value, options) {
-  if (isArray(value)) {
-    var arr = [];
-    arr.length = value.length;
-    return arr;
-  }
-  return options.plainObjects || getPrototypeOf(value) === null ? {
-    __proto__: null
-  } : {};
-};
-
-// `merge` and `compact` modify the containers they are given, so copy the caller's arrays and plain objects first
-var copyInput = function copyInput(input, options) {
-  var copies = getSideChannel();
-  var result = {};
-  var queue = [{
-    source: input,
-    target: result
-  }];
-  for (var i = 0; i < queue.length; ++i) {
-    var source = queue[i].source;
-    var target = queue[i].target;
-    var keys = Object.keys(source);
-    for (var j = 0; j < keys.length; ++j) {
-      var value = source[keys[j]];
-      // `target[key] =` would invoke the `__proto__` setter. `setProperty` stores that key as data.
-      if (isPlainContainer(value)) {
-        if (!copies.has(value)) {
-          var copy = emptyCopyOf(value, options);
-          copies.set(value, copy);
-          queue[queue.length] = {
-            source: value,
-            target: copy
-          };
-        }
-        utils.setProperty(target, keys[j], copies.get(value));
-      } else {
-        utils.setProperty(target, keys[j], value);
-      }
-    }
-  }
-  return result;
-};
 var defaults = {
   allowDots: false,
   allowEmptyArrays: false,
@@ -98115,38 +97579,13 @@ var defaults = {
   throwOnLimitExceeded: false
 };
 var interpretNumericEntities = function interpretNumericEntities(str) {
-  var skipLowSurrogate = false;
-  return str.replace(/&#(\d+);(?=(?:&#(\d+);)?)/g, function ($0, numberStr, nextStr) {
-    if (skipLowSurrogate) {
-      skipLowSurrogate = false;
-      return '';
-    }
-    var c = parseInt(numberStr, 10);
-    if (c > 0x10FFFF) {
-      // not a code point; `fromCharCode` would keep only the low 16 bits (`&#1114172;` -> `<`), so emit U+FFFD as HTML does
-      return '\uFFFD';
-    }
-    if (c > 0xFFFF) {
-      // `String.fromCodePoint` is not available in every supported engine, so build the surrogate pair by hand
-      c -= 0x10000;
-      return fromCharCode(0xD800 | c >> 10, 0xDC00 | c & 0x3FF);
-    }
-    if (c >= 0xD800 && c <= 0xDFFF) {
-      var next = nextStr ? parseInt(nextStr, 10) : 0;
-      if (c <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) {
-        // older iso-8859-1 `stringify` output wrote an astral character as two surrogate-half entities
-        skipLowSurrogate = true;
-        return fromCharCode(c, next);
-      }
-      // a lone surrogate half is not a character, so emit U+FFFD as HTML does
-      return '�';
-    }
-    return fromCharCode(c);
+  return str.replace(/&#(\d+);/g, function ($0, numberStr) {
+    return String.fromCharCode(parseInt(numberStr, 10));
   });
 };
-var parseArrayValue = function parseArrayValue(val, options, currentArrayLength) {
+var parseArrayValue = function parseArrayValue(val, options, currentArrayLength, isFlatArrayValue) {
   if (val && typeof val === 'string' && options.comma && val.indexOf(',') > -1) {
-    if (options.throwOnLimitExceeded) {
+    if (isFlatArrayValue && options.throwOnLimitExceeded) {
       var commaCount = 0;
       var commaIndex = val.indexOf(',');
       while (commaIndex > -1) {
@@ -98159,27 +97598,10 @@ var parseArrayValue = function parseArrayValue(val, options, currentArrayLength)
     }
     return val.split(',');
   }
-  if (options.throwOnLimitExceeded && currentArrayLength >= options.arrayLimit && currentArrayLength > 0) {
+  if (options.throwOnLimitExceeded && currentArrayLength >= options.arrayLimit) {
     throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
   }
   return val;
-};
-
-// `utils.combine` copies its first argument, so folding every duplicate of a key through it is quadratic.
-// `own` means `existing` is the array it returned for this key earlier in this parse, which nothing else references.
-var combineDuplicate = function combineDuplicate(existing, val, own, options) {
-  var values = isArray(val) ? val : [val];
-  if (own && isArray(existing) && !utils.isOverflow(val) && existing.length + values.length <= options.arrayLimit) {
-    var offset = existing.length;
-    for (var i = 0; i < values.length; ++i) {
-      if (has.call(values, i)) {
-        existing[offset + i] = values[i]; // eslint-disable-line no-param-reassign
-      }
-    }
-    existing.length = offset + values.length; // eslint-disable-line no-param-reassign
-    return existing;
-  }
-  return utils.combine(existing, val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
 };
 
 // This is what browsers will submit when the ✓ character occurs in an
@@ -98187,68 +97609,19 @@ var combineDuplicate = function combineDuplicate(existing, val, own, options) {
 // the form is iso-8859-1, or when the submitted form has an accept-charset
 // attribute of iso-8859-1. Presumably also with other charsets that do not contain
 // the ✓ character, such as us-ascii.
-var isoSentinel = 'utf8=%26%2310003%3b'; // encodeURIComponent('&#10003;'), lowercased
+var isoSentinel = 'utf8=%26%2310003%3B'; // encodeURIComponent('&#10003;')
 
 // These are the percent-encoded utf-8 octets representing a checkmark, indicating that the request actually is utf-8 encoded.
-var charsetSentinel = 'utf8=%e2%9c%93'; // encodeURIComponent('✓'), lowercased
+var charsetSentinel = 'utf8=%E2%9C%93'; // encodeURIComponent('✓')
 
-// Behaves like `key.replace(/\.([^.[]+)/g, '[$1]')`, but only rewrites a dot
-// that sits at bracket depth 0. A literal dot already inside a `[...]` segment
-// is left untouched instead of corrupting the key (e.g. "outer[a.b]"). (#617)
-var topLevelDotsToBrackets = function topLevelDotsToBrackets(key) {
-  var result = '';
-  var depth = 0;
-  for (var i = 0; i < key.length; i += 1) {
-    var cu = key.charCodeAt(i);
-    if (cu === 0x5B) {
-      // '['
-      depth += 1;
-      result += '[';
-    } else if (cu === 0x5D) {
-      // ']'
-      if (depth > 0) {
-        depth -= 1;
-      }
-      result += ']';
-    } else if (cu === 0x2E // '.'
-    && depth === 0 && i + 1 < key.length && key.charCodeAt(i + 1) !== 0x2E // not another '.'
-    && key.charCodeAt(i + 1) !== 0x5B // not '['
-    ) {
-      var start = i + 1;
-      var j = start;
-      while (j < key.length && key.charCodeAt(j) !== 0x2E && key.charCodeAt(j) !== 0x5B) {
-        j += 1;
-      }
-      result += '[' + key.slice(start, j) + ']';
-      i = j - 1;
-    } else {
-      result += key.charAt(i);
-    }
-  }
-  return result;
-};
 var parseValues = function parseQueryStringValues(str, options) {
   var obj = {
     __proto__: null
   };
-  var combined = {
-    __proto__: null
-  };
   var cleanStr = options.ignoreQueryPrefix ? str.replace(/^\?/, '') : str;
-  var rawStr = cleanStr;
   cleanStr = cleanStr.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
   var limit = options.parameterLimit === Infinity ? void undefined : options.parameterLimit;
-  var splitLimit = options.throwOnLimitExceeded && typeof limit !== 'undefined' ? limit + 1 : limit;
-  var parts = cleanStr.split(options.delimiter, splitLimit);
-
-  // only a literal `]=` still ends the key after the first `=`; splitting the raw string is deferred to the rare part that needs it
-  var rawParts;
-  var hasLiteralBracketEquals = function hasLiteralBracketEquals(index) {
-    if (!rawParts) {
-      rawParts = rawStr.split(options.delimiter, splitLimit);
-    }
-    return rawParts.length !== parts.length || rawParts[index].indexOf(']=') !== -1;
-  };
+  var parts = cleanStr.split(options.delimiter, options.throwOnLimitExceeded && typeof limit !== 'undefined' ? limit + 1 : limit);
   if (options.throwOnLimitExceeded && typeof limit !== 'undefined' && parts.length > limit) {
     throw new RangeError('Parameter limit exceeded. Only ' + limit + ' parameter' + (limit === 1 ? '' : 's') + ' allowed.');
   }
@@ -98258,11 +97631,9 @@ var parseValues = function parseQueryStringValues(str, options) {
   if (options.charsetSentinel) {
     for (i = 0; i < parts.length; ++i) {
       if (parts[i].indexOf('utf8=') === 0) {
-        // percent escapes are case-insensitive, so the sentinel matches in either hex case
-        var sentinel = parts[i].toLowerCase();
-        if (sentinel === charsetSentinel) {
+        if (parts[i] === charsetSentinel) {
           charset = 'utf-8';
-        } else if (sentinel === isoSentinel) {
+        } else if (parts[i] === isoSentinel) {
           charset = 'iso-8859-1';
         }
         skipIndex = i;
@@ -98275,62 +97646,40 @@ var parseValues = function parseQueryStringValues(str, options) {
       continue;
     }
     var part = parts[i];
-
-    // `]=` lets a bracket group contain `=` (`a[>=]=23`), but only a group that opens before the first `=`
-    var equalsPos = part.indexOf('=');
     var bracketEqualsPos = part.indexOf(']=');
-    var pos = bracketEqualsPos === -1 || bracketEqualsPos + 1 === equalsPos || part.lastIndexOf('[', equalsPos) === -1 && !hasLiteralBracketEquals(i) ? equalsPos : bracketEqualsPos + 1;
-
-    // `[]` belongs to the key, so look for it at the split point, not anywhere in the part
-    var keyEnd = pos === -1 ? part.length : pos;
-    var isEmptyBracketKey = keyEnd > 1 && part.slice(keyEnd - 2, keyEnd) === '[]';
+    var pos = bracketEqualsPos === -1 ? part.indexOf('=') : bracketEqualsPos + 1;
     var key;
     var val;
     if (pos === -1) {
       key = options.decoder(part, defaults.decoder, charset, 'key');
-      if (key === null) {
-        continue;
-      }
       val = options.strictNullHandling ? null : '';
     } else {
       key = options.decoder(part.slice(0, pos), defaults.decoder, charset, 'key');
-      if (key === null) {
-        continue;
+      if (key !== null) {
+        val = utils.maybeMap(parseArrayValue(part.slice(pos + 1), options, isArray(obj[key]) ? obj[key].length : 0, part.indexOf('[]=') === -1), function (encodedVal) {
+          return options.decoder(encodedVal, defaults.decoder, charset, 'value');
+        });
       }
     }
-
-    // these escapes are decoded case-insensitively later, so give each one a single spelling for `duplicates`
-    if (typeof key === 'string' && options.decodeDotInKeys) {
-      key = key.replace(/%2e/g, '%2E');
-    }
-    if (pos !== -1) {
-      val = utils.maybeMap(parseArrayValue(part.slice(pos + 1), options, isArray(obj[key]) && (options.duplicates === 'combine' || isEmptyBracketKey) ? obj[key].length : 0), function (encodedVal) {
-        return options.decoder(encodedVal, defaults.decoder, charset, 'value');
-      });
-    }
     if (val && options.interpretNumericEntities && charset === 'iso-8859-1') {
-      val = utils.maybeMap(val, function (value) {
-        return value ? interpretNumericEntities(String(value)) : value;
-      });
+      val = interpretNumericEntities(String(val));
     }
-    if (isEmptyBracketKey) {
+    if (part.indexOf('[]=') > -1) {
       val = isArray(val) ? [val] : val;
     }
     if (options.comma && isArray(val) && val.length > options.arrayLimit) {
       val = utils.combine([], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
     }
-    var existing = has.call(obj, key);
-    if (existing && (options.duplicates === 'combine' || isEmptyBracketKey)) {
-      obj[key] = combineDuplicate(obj[key], val, obj[key] === combined[key], options);
-      combined[key] = obj[key];
-    } else if (!existing || options.duplicates === 'last') {
-      obj[key] = val;
+    if (key !== null) {
+      var existing = has.call(obj, key);
+      if (existing && (options.duplicates === 'combine' || part.indexOf('[]=') > -1)) {
+        obj[key] = utils.combine(obj[key], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
+      } else if (!existing || options.duplicates === 'last') {
+        obj[key] = val;
+      }
     }
   }
   return obj;
-};
-var stripWrappingBrackets = function stripWrappingBrackets(key) {
-  return key.charAt(0) === '[' && key.charAt(key.length - 1) === ']' ? key.slice(1, -1) : key;
 };
 var parseObject = function parseObject(chain, val, options, valuesParsed) {
   var currentArrayLength = 0;
@@ -98339,9 +97688,6 @@ var parseObject = function parseObject(chain, val, options, valuesParsed) {
     currentArrayLength = Array.isArray(val) && val[parentKey] ? val[parentKey].length : 0;
   }
   var leaf = valuesParsed ? val : parseArrayValue(val, options, currentArrayLength);
-  if (leaf !== val && isArray(leaf) && leaf.length > options.arrayLimit) {
-    leaf = utils.combine([], leaf, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
-  }
   for (var i = chain.length - 1; i >= 0; --i) {
     var obj;
     var root = chain[i];
@@ -98350,20 +97696,20 @@ var parseObject = function parseObject(chain, val, options, valuesParsed) {
         // leaf is already an overflow object, preserve it
         obj = leaf;
       } else {
-        obj = options.allowEmptyArrays && (leaf === '' || options.strictNullHandling && leaf === null) ? []
-        // `utils.combine([], leaf)` without its slow `concat`, when there is nothing to spread and no limit to hit
-        : utils.isPrimitive(leaf) && options.arrayLimit >= 1 ? [leaf] : utils.combine([], leaf, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
+        obj = options.allowEmptyArrays && (leaf === '' || options.strictNullHandling && leaf === null) ? [] : utils.combine([], leaf, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
       }
     } else {
       obj = options.plainObjects ? {
         __proto__: null
       } : {};
-      var cleanRoot = stripWrappingBrackets(root);
-      var decodedRoot = options.decodeDotInKeys ? cleanRoot.replace(/%2E/gi, '.') : cleanRoot;
+      var cleanRoot = root.charAt(0) === '[' && root.charAt(root.length - 1) === ']' ? root.slice(1, -1) : root;
+      var decodedRoot = options.decodeDotInKeys ? cleanRoot.replace(/%2E/g, '.') : cleanRoot;
       var index = parseInt(decodedRoot, 10);
       var isValidArrayIndex = !isNaN(index) && root !== decodedRoot && String(index) === decodedRoot && index >= 0 && options.parseArrays;
       if (!options.parseArrays && decodedRoot === '') {
-        obj[0] = leaf;
+        obj = {
+          0: leaf
+        };
       } else if (isValidArrayIndex && index < options.arrayLimit) {
         obj = [];
         obj[index] = leaf;
@@ -98384,12 +97730,11 @@ var parseObject = function parseObject(chain, val, options, valuesParsed) {
 // Split a key like "a[b][c[]]" into ['a', '[b]', '[c[]]'] while preserving
 // qs parse semantics for depth/prototype guards.
 var splitKeyIntoSegments = function splitKeyIntoSegments(originalKey, options) {
-  var key = options.allowDots ? topLevelDotsToBrackets(originalKey) : originalKey;
+  var key = options.allowDots ? originalKey.replace(/\.([^.[]+)/g, '[$1]') : originalKey;
 
   // depth <= 0 keeps the whole key as one segment
   if (options.depth <= 0) {
-    // `parseObject` strips one wrapping bracket pair, so guard the key it will store ("[toString]" -> "toString")
-    if (!options.plainObjects && has.call(Object.prototype, stripWrappingBrackets(key))) {
+    if (!options.plainObjects && has.call(Object.prototype, key)) {
       if (!options.allowPrototypes) {
         return;
       }
@@ -98457,11 +97802,6 @@ var splitKeyIntoSegments = function splitKeyIntoSegments(originalKey, options) {
     segments[segments.length] = '[' + key.slice(open) + ']';
   }
   return segments;
-};
-
-// a key that `parseKeys` would store unchanged at the top level, so it can skip splitting and merging
-var isFlatKey = function isFlatKey(key, options) {
-  return key !== '' && key !== '__proto__' && key.indexOf('[') === -1 && (!options.allowDots || key.indexOf('.') === -1) && (!options.decodeDotInKeys || key.indexOf('%') === -1) && (options.plainObjects || options.allowPrototypes || !has.call(Object.prototype, key));
 };
 var parseKeys = function parseQueryStringKeys(givenKey, val, options, valuesParsed) {
   if (!givenKey) {
@@ -98531,24 +97871,18 @@ module.exports = function (str, opts) {
       __proto__: null
     } : {};
   }
-  var isString = typeof str === 'string';
-  var tempObj = isString ? parseValues(str, options) : copyInput(str, options);
+  var tempObj = typeof str === 'string' ? parseValues(str, options) : str;
   var obj = options.plainObjects ? {
     __proto__: null
   } : {};
 
   // Iterate over the keys and setup the new object
 
-  // only object input can hold cycles, so string input skips tracking them
-  var merging = isString ? null : getSideChannel();
   var keys = Object.keys(tempObj);
   for (var i = 0; i < keys.length; ++i) {
     var key = keys[i];
-    if (isString && isFlatKey(key, options)) {
-      obj[key] = has.call(obj, key) ? utils.merge(obj[key], tempObj[key], options) : tempObj[key];
-    } else {
-      obj = utils.merge(obj, parseKeys(key, tempObj[key], options, isString), options, merging);
-    }
+    var newObj = parseKeys(key, tempObj[key], options, typeof str === 'string');
+    obj = utils.merge(obj, newObj, options);
   }
   if (options.allowSparse === true) {
     return obj;
@@ -98587,39 +97921,6 @@ var pushToArray = function pushToArray(arr, valueOrArray) {
   push.apply(arr, isArray(valueOrArray) ? valueOrArray : [valueOrArray]);
 };
 var toISO = Date.prototype.toISOString;
-var arrayJoin = Array.prototype.join;
-var arrayToString = Array.prototype.toString;
-
-// the comma format joins a nested array into the same value, so the Dates in it are serialized the same way,
-// and an array that is already being joined renders as empty, as in `utils.toCoercible`
-var serializeJoinedDates = function serializeJoinedDates(value, serializeDate, ancestors) {
-  if (value instanceof Date) {
-    return serializeDate(value);
-  }
-  if (!isArray(value) || value.toString !== arrayToString || value.join !== arrayJoin) {
-    return value;
-  }
-  var joining = ancestors || getSideChannel();
-  if (joining.has(value)) {
-    return '';
-  }
-  joining.set(value, true);
-  var copy;
-  for (var i = 0; i < value.length; i += 1) {
-    var serialized = serializeJoinedDates(value[i], serializeDate, joining);
-    if (!copy && serialized !== value[i]) {
-      copy = [];
-      for (var j = 0; j < i; j += 1) {
-        copy[j] = value[j];
-      }
-    }
-    if (copy) {
-      copy[i] = serialized;
-    }
-  }
-  joining['delete'](value);
-  return copy || value;
-};
 var defaultFormat = formats['default'];
 var defaults = {
   addQueryPrefix: false,
@@ -98630,7 +97931,6 @@ var defaults = {
   charsetSentinel: false,
   commaRoundTrip: false,
   delimiter: '&',
-  depth: Infinity,
   encode: true,
   encodeDotInKeys: false,
   encoder: utils.encode,
@@ -98649,39 +97949,37 @@ var defaults = {
 var isNonNullishPrimitive = function isNonNullishPrimitive(v) {
   return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || _typeof(v) === 'symbol' || typeof v === 'bigint';
 };
-
-// only an object can be part of a cycle, and without a `filter` function a primitive value stays primitive
-var cannotCycle = function cannotCycle(value, filter) {
-  return typeof filter !== 'function' && (!value || _typeof(value) !== 'object' && typeof value !== 'function');
-};
-var encodeKeysOnly = function encodeKeysOnly(encoder, encodedValue) {
-  return function (str, defaultEncoder, charset, type, format) {
-    return type === 'value' && str === encodedValue ? str : encoder(str, defaultEncoder, charset, type, format);
-  };
-};
-var stringify = function stringify(object, prefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, sideChannel, depth, currentDepth) {
+var sentinel = {};
+var stringify = function stringify(object, prefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, sideChannel) {
   var obj = object;
-  if (currentDepth > depth) {
-    throw new RangeError('Input depth exceeded depth option of ' + depth);
-  }
-
-  // `sideChannel` maps each object being recursed into to its nearest enclosing occurrence on the current path.
-  // `step` is the distance back to the previous occurrence of `object`; a cycle throws once `object` repeats at that
-  // same distance again, and a top-level value doesn't count as an occurrence.
-  var ancestor = cannotCycle(object, filter) ? void undefined : sideChannel.get(object);
+  var tmpSc = sideChannel;
   var step = 0;
-  if (ancestor && ancestor.depth > 0) {
-    step = currentDepth - ancestor.depth;
-    if (ancestor.step === step) {
-      throw new RangeError('Cyclic object value');
+  var findFlag = false;
+  while ((tmpSc = tmpSc.get(sentinel)) !== void undefined && !findFlag) {
+    // Where object last appeared in the ref tree
+    var pos = tmpSc.get(object);
+    step += 1;
+    if (typeof pos !== 'undefined') {
+      if (pos === step) {
+        throw new RangeError('Cyclic object value');
+      } else {
+        findFlag = true; // Break while
+      }
+    }
+    if (typeof tmpSc.get(sentinel) === 'undefined') {
+      step = 0;
     }
   }
-  obj = typeof filter === 'function' ? filter(prefix, obj) : obj;
-  if (obj instanceof Date) {
+  if (typeof filter === 'function') {
+    obj = filter(prefix, obj);
+  } else if (obj instanceof Date) {
     obj = serializeDate(obj);
   } else if (generateArrayPrefix === 'comma' && isArray(obj)) {
     obj = utils.maybeMap(obj, function (value) {
-      return serializeJoinedDates(value, serializeDate);
+      if (value instanceof Date) {
+        return serializeDate(value);
+      }
+      return value;
     });
   }
   if (obj === null) {
@@ -98704,13 +98002,13 @@ var stringify = function stringify(object, prefix, generateArrayPrefix, commaRou
   var objKeys;
   if (generateArrayPrefix === 'comma' && isArray(obj)) {
     // we need to join elements in
-    if (encoder) {
+    if (encodeValuesOnly && encoder) {
       obj = utils.maybeMap(obj, function (v) {
-        return v == null ? v : encoder(v, defaults.encoder, charset, 'value', format);
+        return v == null ? v : encoder(v);
       });
     }
     objKeys = [{
-      value: obj.length > 0 ? obj.length === 1 && obj[0] == null ? null : utils.toCoercible(obj).join(',') : void undefined
+      value: obj.length > 0 ? obj.join(',') || null : void undefined
     }];
   } else if (isArray(filter)) {
     objKeys = filter;
@@ -98718,29 +98016,23 @@ var stringify = function stringify(object, prefix, generateArrayPrefix, commaRou
     var keys = Object.keys(obj);
     objKeys = sort ? keys.sort(sort) : keys;
   }
-  var encodedPrefix = String(prefix);
+  var encodedPrefix = encodeDotInKeys ? String(prefix).replace(/\./g, '%2E') : String(prefix);
   var adjustedPrefix = commaRoundTrip && isArray(obj) && obj.length === 1 ? encodedPrefix + '[]' : encodedPrefix;
-  if (allowEmptyArrays && isArray(obj) && obj.length === 0 && Object.keys(obj).length === 0) {
-    return formatter(encoder && !encodeValuesOnly ? encoder(adjustedPrefix, defaults.encoder, charset, 'key', format) : adjustedPrefix) + '[]';
+  if (allowEmptyArrays && isArray(obj) && obj.length === 0) {
+    return adjustedPrefix + '[]';
   }
-  sideChannel.set(object, {
-    depth: currentDepth,
-    step: step
-  });
   for (var j = 0; j < objKeys.length; ++j) {
     var key = objKeys[j];
     var value = _typeof(key) === 'object' && key && typeof key.value !== 'undefined' ? key.value : obj[key];
-    if (key == null || skipNulls && value === null) {
+    if (skipNulls && value === null) {
       continue;
     }
     var encodedKey = allowDots && encodeDotInKeys ? String(key).replace(/\./g, '%2E') : String(key);
     var keyPrefix = isArray(obj) ? typeof generateArrayPrefix === 'function' ? generateArrayPrefix(adjustedPrefix, encodedKey) : adjustedPrefix : adjustedPrefix + (allowDots ? '.' + encodedKey : '[' + encodedKey + ']');
-    pushToArray(values, stringify(value, keyPrefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, generateArrayPrefix === 'comma' && encoder && isArray(obj) ? !encodeValuesOnly && encodeKeysOnly(encoder, value) || null : encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, sideChannel, depth, currentDepth + 1));
-  }
-  if (ancestor) {
-    sideChannel.set(object, ancestor);
-  } else {
-    sideChannel['delete'](object);
+    sideChannel.set(object, step);
+    var valueSideChannel = getSideChannel();
+    valueSideChannel.set(sentinel, sideChannel);
+    pushToArray(values, stringify(value, keyPrefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, generateArrayPrefix === 'comma' && encodeValuesOnly && isArray(obj) ? null : encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, valueSideChannel));
   }
   return values;
 };
@@ -98774,14 +98066,14 @@ var normalizeStringifyOptions = function normalizeStringifyOptions(opts) {
     filter = opts.filter;
   }
   var arrayFormat;
-  if (has.call(arrayPrefixGenerators, opts.arrayFormat)) {
+  if (opts.arrayFormat in arrayPrefixGenerators) {
     arrayFormat = opts.arrayFormat;
   } else if ('indices' in opts) {
     arrayFormat = opts.indices ? 'indices' : 'repeat';
   } else {
     arrayFormat = defaults.arrayFormat;
   }
-  if (typeof opts.commaRoundTrip !== 'undefined' && typeof opts.commaRoundTrip !== 'boolean') {
+  if ('commaRoundTrip' in opts && typeof opts.commaRoundTrip !== 'boolean') {
     throw new TypeError('`commaRoundTrip` must be a boolean, or absent');
   }
   var allowDots = typeof opts.allowDots === 'undefined' ? opts.encodeDotInKeys === true ? true : defaults.allowDots : !!opts.allowDots;
@@ -98794,7 +98086,6 @@ var normalizeStringifyOptions = function normalizeStringifyOptions(opts) {
     charsetSentinel: typeof opts.charsetSentinel === 'boolean' ? opts.charsetSentinel : defaults.charsetSentinel,
     commaRoundTrip: !!opts.commaRoundTrip,
     delimiter: typeof opts.delimiter === 'undefined' ? defaults.delimiter : opts.delimiter,
-    depth: typeof opts.depth === 'number' ? opts.depth : defaults.depth,
     encode: typeof opts.encode === 'boolean' ? opts.encode : defaults.encode,
     encodeDotInKeys: typeof opts.encodeDotInKeys === 'boolean' ? opts.encodeDotInKeys : defaults.encodeDotInKeys,
     encoder: typeof opts.encoder === 'function' ? opts.encoder : defaults.encoder,
@@ -98817,9 +98108,7 @@ module.exports = function (object, opts) {
     filter = options.filter;
     obj = filter('', obj);
   } else if (isArray(options.filter)) {
-    // a copy: `sort` below must not reorder the caller's array, and nested
-    // levels take their key order from the sorted copy
-    filter = options.filter.slice();
+    filter = options.filter;
     objKeys = filter;
   }
   var keys = [];
@@ -98844,8 +98133,7 @@ module.exports = function (object, opts) {
     if (options.skipNulls && value === null) {
       continue;
     }
-    var encodedKey = options.encodeDotInKeys ? String(key).replace(/\./g, '%2E') : String(key);
-    pushToArray(keys, stringify(value, encodedKey, generateArrayPrefix, commaRoundTrip, options.allowEmptyArrays, options.strictNullHandling, options.skipNulls, options.encodeDotInKeys, options.encode ? options.encoder : null, filter, options.sort, options.allowDots, options.serializeDate, options.format, options.formatter, options.encodeValuesOnly, options.charset, sideChannel, options.depth, 0));
+    pushToArray(keys, stringify(value, key, generateArrayPrefix, commaRoundTrip, options.allowEmptyArrays, options.strictNullHandling, options.skipNulls, options.encodeDotInKeys, options.encode ? options.encoder : null, options.filter, options.sort, options.allowDots, options.serializeDate, options.format, options.formatter, options.encodeValuesOnly, options.charset, sideChannel));
   }
   var joined = keys.join(options.delimiter);
   var prefix = options.addQueryPrefix === true ? '?' : '';
@@ -98875,7 +98163,6 @@ var getSideChannel = __nccwpck_require__(7890);
 var defineProperty = __nccwpck_require__(7225);
 var has = Object.prototype.hasOwnProperty;
 var isArray = Array.isArray;
-var objectToString = Object.prototype.toString;
 
 // Track objects created from arrayLimit overflow using side-channel
 // Stores the current max numeric index for O(1) lookup
@@ -98893,30 +98180,6 @@ var getMaxIndex = function getMaxIndex(obj) {
 var setMaxIndex = function setMaxIndex(obj, maxIndex) {
   overflowChannel.set(obj, maxIndex);
 };
-
-// Track containers produced by a `strictMerge` conflict wrap, and their current max numeric index,
-// so repeated conflicts on one path append instead of nesting a new wrapper each time
-var conflictChannel = getSideChannel();
-var markConflict = function markConflict(obj, maxIndex) {
-  conflictChannel.set(obj, maxIndex);
-  return obj;
-};
-var isConflict = function isConflict(obj) {
-  return conflictChannel.has(obj);
-};
-var getConflictIndex = function getConflictIndex(obj) {
-  return conflictChannel.get(obj);
-};
-
-// an overflow object that began as an object, or that holds a named key, is an object past `arrayLimit`, not a stand-in for an array
-var namedOverflowChannel = getSideChannel();
-var markNamedOverflow = function markNamedOverflow(obj) {
-  namedOverflowChannel.set(obj, true);
-};
-var isIndexKey = function isIndexKey(key) {
-  var index = parseInt(key, 10);
-  return String(index) === key && index >= 0;
-};
 var hexTable = function () {
   var array = [];
   for (var i = 0; i < 256; ++i) {
@@ -98924,30 +98187,15 @@ var hexTable = function () {
   }
   return array;
 }();
-
-// parsed arrays stay sparse until `compact`, and `a[n]` alone yields one element with `n` holes before it,
-// so walk the indices that hold elements rather than every index below `length`
-var arrayIndices = function arrayIndices(arr) {
-  var keys = Object.keys(arr);
-  var indices = [];
-  for (var i = 0; i < keys.length; ++i) {
-    var index = parseInt(keys[i], 10);
-    if (String(index) === keys[i] && index >= 0 && index < arr.length) {
-      indices[indices.length] = index;
-    }
-  }
-  return indices;
-};
 var compactQueue = function compactQueue(queue) {
   while (queue.length > 1) {
     var item = queue.pop();
     var obj = item.obj[item.prop];
     if (isArray(obj)) {
       var compacted = [];
-      var indices = arrayIndices(obj);
-      for (var j = 0; j < indices.length; ++j) {
-        if (typeof obj[indices[j]] !== 'undefined') {
-          compacted[compacted.length] = obj[indices[j]];
+      for (var j = 0; j < obj.length; ++j) {
+        if (typeof obj[j] !== 'undefined') {
+          compacted[compacted.length] = obj[j];
         }
       }
       item.obj[item.prop] = compacted;
@@ -98958,10 +98206,9 @@ var arrayToObject = function arrayToObject(source, options) {
   var obj = options && options.plainObjects ? {
     __proto__: null
   } : {};
-  var indices = arrayIndices(source);
-  for (var i = 0; i < indices.length; ++i) {
-    if (typeof source[indices[i]] !== 'undefined') {
-      obj[indices[i]] = source[indices[i]];
+  for (var i = 0; i < source.length; ++i) {
+    if (typeof source[i] !== 'undefined') {
+      obj[i] = source[i];
     }
   }
   return obj;
@@ -98978,148 +98225,40 @@ var setProperty = function setProperty(obj, key, value) {
     obj[key] = value;
   }
 };
-var maxNumericIndex = function maxNumericIndex(obj, min) {
-  var max = min;
-  var keys = Object.keys(obj);
-  for (var i = 0; i < keys.length; ++i) {
-    var num = parseInt(keys[i], 10);
-    if (String(num) === keys[i] && num > max) {
-      max = num;
-    }
-  }
-  return max;
-};
-
-// parsed arrays stay sparse until `compact`, so `length` would count the holes left by indices like `a[19]`
-var countElements = function countElements(arr) {
-  var count = 0;
-  for (var i = 0; i < arr.length; ++i) {
-    if (has.call(arr, i)) {
-      count += 1;
-    }
-  }
-  return count;
-};
-var limitedPair = function limitedPair(first, second, options) {
-  var pair = [first, second];
-  if (options && typeof options.arrayLimit === 'number' && pair.length > options.arrayLimit) {
-    if (options.throwOnLimitExceeded) {
-      throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
-    }
-    return markOverflow(arrayToObject(pair, options), 1);
-  }
-  return pair;
-};
-
-// a Date, a RegExp, a Buffer, or another built-in object is a value, like a primitive: `merge` neither merges into it nor reads its keys
-var isOpaqueObject = function isOpaqueObject(value) {
-  return !!value && _typeof(value) === 'object' && !isArray(value) && objectToString.call(value) !== '[object Object]';
-};
-
-// an overflow object stands for an array past `arrayLimit`, so an array (or overflow) merges into it the way an array merges into an array:
-// a free index takes the value, two objects at the same index merge, and any other value at a taken index is appended after the highest one
-var mergeIntoOverflow = function mergeIntoOverflow(merge, target, source, options, merging) {
-  var keys = Object.keys(source);
-  for (var i = 0; i < keys.length; i++) {
-    var key = keys[i];
-    var item = source[key];
-    if (has.call(target, key)) {
-      var targetItem = target[key];
-      if (targetItem && _typeof(targetItem) === 'object' && item && _typeof(item) === 'object') {
-        setProperty(target, key, merge(targetItem, item, options, merging));
-      } else {
-        var next = getMaxIndex(target) + 1;
-        target[next] = item;
-        setMaxIndex(target, next);
-      }
-    } else {
-      setProperty(target, key, item);
-      if (!isIndexKey(key)) {
-        markNamedOverflow(target);
-      } else if (parseInt(key, 10) > getMaxIndex(target)) {
-        setMaxIndex(target, parseInt(key, 10));
-      }
-    }
-  }
-  return target;
-};
-
-// an array, or an overflow object that stands for one, merged into another is merged as an array (see `mergeIntoOverflow`),
-// so this returns the overflow object to merge into, converting an array target, or nothing when the pair is not two arrays
-var arrayLikeOverflowTarget = function arrayLikeOverflowTarget(target, source, options) {
-  if (!isArray(source)) {
-    if (!isOverflow(source) || isConflict(target)) {
-      return void undefined;
-    }
-    if (isArray(target)) {
-      return markOverflow(arrayToObject(target, options), target.length - 1);
-    }
-  }
-  return isOverflow(target) && !namedOverflowChannel.has(target) ? target : void undefined;
-};
-
-// cyclic object input can bring the same pair back while it is still being merged, so that pair is skipped
-var mergeOnce = function mergeOnce(merge, target, source, options, merging) {
-  var inProgress = merging.get(target) || [];
-  for (var i = 0; i < inProgress.length; i++) {
-    if (inProgress[i] === source) {
-      return target;
-    }
-  }
-  inProgress[inProgress.length] = source;
-  merging.set(target, inProgress);
-  var merged = merge(target, source, options, merging, true);
-  inProgress.length -= 1;
-  return merged;
-};
-var merge = function merge(target, source, options, merging, entered) {
+var merge = function merge(target, source, options) {
   /* eslint no-param-reassign: 0 */
-  if (typeof source === 'undefined') {
+  if (!source) {
     return target;
   }
-
-  // `null`, like `''`, `0`, and `false`, is a value to merge, not the absence of one
-  if (source === null || _typeof(source) !== 'object' && typeof source !== 'function' || isOpaqueObject(source)) {
+  if (_typeof(source) !== 'object' && typeof source !== 'function') {
     if (isArray(target)) {
       var nextIndex = target.length;
-      if (options && typeof options.arrayLimit === 'number' && target.length >= options.arrayLimit && countElements(target) >= options.arrayLimit) {
+      if (options && typeof options.arrayLimit === 'number' && nextIndex >= options.arrayLimit) {
         if (options.throwOnLimitExceeded) {
           throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
         }
         return markOverflow(arrayToObject(target.concat(source), options), nextIndex);
       }
       target[nextIndex] = source;
-    } else if (target && _typeof(target) === 'object' && !isOpaqueObject(target)) {
+    } else if (target && _typeof(target) === 'object') {
       if (isOverflow(target)) {
         // Add at next numeric index for overflow objects
         var newIndex = getMaxIndex(target) + 1;
         target[newIndex] = source;
         setMaxIndex(target, newIndex);
-      } else if (options && options.strictMerge && isConflict(target)) {
-        var nextConflict = getConflictIndex(target) + 1;
-        if (options.throwOnLimitExceeded && typeof options.arrayLimit === 'number' && nextConflict >= options.arrayLimit) {
-          throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
-        }
-        target[nextConflict] = source;
-        markConflict(target, nextConflict);
       } else if (options && options.strictMerge) {
-        var conflict = limitedPair(target, source, options);
-        return isArray(conflict) ? markConflict(conflict, 1) : conflict;
-      } else if (isOpaqueObject(source)) {
-        return limitedPair(target, source, options);
-      } else if (source !== null && source !== '' && (options && (options.plainObjects || options.allowPrototypes) || !has.call(Object.prototype, source))) {
+        return [target, source];
+      } else if (options && (options.plainObjects || options.allowPrototypes) || !has.call(Object.prototype, source)) {
         target[source] = true;
       }
     } else {
-      return limitedPair(target, source, options);
+      return [target, source];
     }
     return target;
   }
-  if (!target || _typeof(target) !== 'object' || isOpaqueObject(target)) {
+  if (!target || _typeof(target) !== 'object') {
     if (isOverflow(source)) {
-      // the target goes at 0; a source that already holds 0 is an appended list and shifts by 1,
-      // but one without 0 (like `a[20]` past `arrayLimit`) keeps the indices it was given
-      var shift = has.call(source, 0) ? 1 : 0;
+      // Create new object with target at 0, source values shifted by 1
       var sourceKeys = Object.keys(source);
       var result = options && options.plainObjects ? {
         __proto__: null,
@@ -99129,41 +98268,29 @@ var merge = function merge(target, source, options, merging, entered) {
       };
       for (var m = 0; m < sourceKeys.length; m++) {
         var oldKey = parseInt(sourceKeys[m], 10);
-        result[oldKey + shift] = source[sourceKeys[m]];
+        result[oldKey + 1] = source[sourceKeys[m]];
       }
-      return markOverflow(result, getMaxIndex(source) + shift);
+      return markOverflow(result, getMaxIndex(source) + 1);
     }
     var combined = [target].concat(source);
-    if (options && typeof options.arrayLimit === 'number' && countElements(combined) > options.arrayLimit) {
+    if (options && typeof options.arrayLimit === 'number' && combined.length > options.arrayLimit) {
       if (options.throwOnLimitExceeded) {
         throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
       }
       return markOverflow(arrayToObject(combined, options), combined.length - 1);
     }
-    if (options && options.strictMerge && !isArray(source)) {
-      markConflict(combined, combined.length - 1);
-    }
     return combined;
   }
-  if (merging && !entered) {
-    return mergeOnce(merge, target, source, options, merging);
-  }
-  var overflowTarget = arrayLikeOverflowTarget(target, source, options);
-  if (overflowTarget) {
-    return mergeIntoOverflow(merge, overflowTarget, source, options, merging);
-  }
-  var mergeTarget = isArray(target) && !isArray(source) ? arrayToObject(target, options) : target;
-  if (mergeTarget !== target && isConflict(target)) {
-    // the array may have grown past its last conflict, so continue after its last index
-    markConflict(mergeTarget, target.length - 1);
+  var mergeTarget = target;
+  if (isArray(target) && !isArray(source)) {
+    mergeTarget = arrayToObject(target, options);
   }
   if (isArray(target) && isArray(source)) {
-    Object.keys(source).forEach(function (i) {
-      var item = source[i];
+    source.forEach(function (item, i) {
       if (has.call(target, i)) {
         var targetItem = target[i];
         if (targetItem && _typeof(targetItem) === 'object' && item && _typeof(item) === 'object') {
-          target[i] = merge(targetItem, item, options, merging);
+          target[i] = merge(targetItem, item, options);
         } else {
           target[target.length] = item;
         }
@@ -99171,7 +98298,7 @@ var merge = function merge(target, source, options, merging, entered) {
         target[i] = item;
       }
     });
-    if (options && typeof options.arrayLimit === 'number' && target.length > options.arrayLimit && countElements(target) > options.arrayLimit) {
+    if (options && typeof options.arrayLimit === 'number' && target.length > options.arrayLimit) {
       if (options.throwOnLimitExceeded) {
         throw new RangeError('Array limit exceeded. Only ' + options.arrayLimit + ' element' + (options.arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
       }
@@ -99182,23 +98309,17 @@ var merge = function merge(target, source, options, merging, entered) {
   return Object.keys(source).reduce(function (acc, key) {
     var value = source[key];
     if (has.call(acc, key)) {
-      setProperty(acc, key, merge(acc[key], value, options, merging));
+      setProperty(acc, key, merge(acc[key], value, options));
     } else {
       setProperty(acc, key, value);
     }
     if (isOverflow(source) && !isOverflow(acc)) {
-      markOverflow(acc, maxNumericIndex(acc, getMaxIndex(source)));
+      markOverflow(acc, getMaxIndex(source));
     }
     if (isOverflow(acc)) {
-      markNamedOverflow(acc);
-      if (isIndexKey(key) && parseInt(key, 10) > getMaxIndex(acc)) {
-        setMaxIndex(acc, parseInt(key, 10));
-      }
-    }
-    if (isConflict(acc)) {
-      var conflictKey = parseInt(key, 10);
-      if (String(conflictKey) === key && conflictKey > getConflictIndex(acc)) {
-        markConflict(acc, conflictKey);
+      var keyNum = parseInt(key, 10);
+      if (String(keyNum) === key && keyNum >= 0 && keyNum > getMaxIndex(acc)) {
+        setMaxIndex(acc, keyNum);
       }
     }
     return acc;
@@ -99211,12 +98332,6 @@ var assign = function assignSingleSource(target, source) {
   }, target);
 };
 var decode = function decode(str, defaultDecoder, charset) {
-  // With no `%` there is no escape to expand, in either charset: `unescape` has
-  // nothing to match, and `decodeURIComponent` is the identity on such a string
-  // (and cannot throw). So only `+` -> ' ' remains, and often not even that.
-  if (typeof str === 'string' && str.indexOf('%') === -1) {
-    return str.indexOf('+') === -1 ? str : str.replace(/\+/g, ' ');
-  }
   var strWithoutPlus = str.replace(/\+/g, ' ');
   if (charset === 'iso-8859-1') {
     // unescape never throws, no try...catch needed:
@@ -99229,117 +98344,30 @@ var decode = function decode(str, defaultDecoder, charset) {
     return strWithoutPlus;
   }
 };
-var hasToPrimitive = typeof Symbol === 'function' && _typeof(Symbol.toPrimitive) === 'symbol';
-var arrayJoin = Array.prototype.join;
-var arrayToString = Array.prototype.toString;
-
-// an object with no callable toString (eg, from JSON, or null-prototype) would make String() or join() throw,
-// so it becomes its primitive valueOf or else Object.prototype.toString; arrays are walked like join walks them,
-// copied only once an element changes, with an array already being joined becoming '' as engines do for cycles
-var toCoercible = function toCoercible(value, joining) {
-  if (_typeof(value) === 'symbol') {
-    return Symbol.prototype.toString.call(value);
-  }
-  if (!value || _typeof(value) !== 'object' && typeof value !== 'function') {
-    return value;
-  }
-  if (hasToPrimitive && value[Symbol.toPrimitive] != null) {
-    return value;
-  }
-  if (isArray(value) && value.toString === arrayToString && value.join === arrayJoin) {
-    var ancestors = joining || getSideChannel();
-    if (ancestors.has(value)) {
-      return '';
-    }
-    ancestors.set(value, true);
-    var copy;
-    for (var i = 0; i < value.length; i += 1) {
-      var item = value[i];
-      var coerced = toCoercible(item, ancestors);
-      if (!copy && coerced !== item) {
-        copy = [];
-        for (var j = 0; j < i; j += 1) {
-          copy[j] = value[j];
-        }
-      }
-      if (copy) {
-        copy[i] = coerced;
-      }
-    }
-    ancestors['delete'](value);
-    return copy || value;
-  }
-  if (typeof value.toString === 'function') {
-    return value;
-  }
-  var valueOf = value.valueOf;
-  if (typeof valueOf === 'function') {
-    var primitive = valueOf.call(value);
-    if (!primitive || _typeof(primitive) !== 'object' && typeof primitive !== 'function') {
-      return String(primitive);
-    }
-  }
-  return objectToString.call(value);
-};
 var limit = 1024;
-
-// `[A-Za-z0-9_.-]` is left as-is by every format
-var reservedChar = /[^\w.-]/;
-var isUnreserved = function isUnreserved(c) {
-  return c >= 0x61 && c <= 0x7A || c >= 0x41 && c <= 0x5A || c >= 0x30 && c <= 0x39 || c === 0x2D || c === 0x2E || c === 0x5F;
-};
 
 /* eslint operator-linebreak: [2, "before"] */
 
 var encode = function encode(str, defaultEncoder, charset, kind, format) {
   // This code was originally written by Brian White (mscdex) for the io.js core querystring library.
   // It has been adapted here for stricter adherence to RFC 3986
-  if (str.length === 0 && (typeof str === 'string' || isArray(str))) {
+  if (str.length === 0) {
     return str;
   }
   var string = str;
   if (_typeof(str) === 'symbol') {
     string = Symbol.prototype.toString.call(str);
   } else if (typeof str !== 'string') {
-    string = String(toCoercible(str));
+    string = String(str);
   }
   if (charset === 'iso-8859-1') {
-    // `escape` leaves `+` untouched, but a literal `+` is decoded back to a space,
-    // so it must be percent-encoded to round-trip (the utf-8 path already does this).
-    // `escape` writes each UTF-16 code unit outside latin1 as `%uXXXX`. Browsers write one numeric entity per
-    // code point instead, so a surrogate pair becomes a single entity, and a lone surrogate becomes U+FFFD.
-    return escape(string).replace(/%u(D[89AB][0-9A-F]{2})%u(D[C-F][0-9A-F]{2})|%u([0-9A-F]{4})/gi, function ($0, high, low, unit) {
-      var codePoint;
-      if (high) {
-        codePoint = 0x10000 + (parseInt(high, 16) - 0xD800 << 10) + (parseInt(low, 16) - 0xDC00);
-      } else {
-        codePoint = parseInt(unit, 16);
-        if (codePoint >= 0xD800 && codePoint <= 0xDFFF) {
-          codePoint = 0xFFFD;
-        }
-      }
-      return '%26%23' + codePoint + '%3B';
-    }).replace(/\+/g, '%2B');
+    return escape(string).replace(/%u[0-9a-f]{4}/gi, function ($0) {
+      return '%26%23' + parseInt($0.slice(2), 16) + '%3B';
+    });
   }
-
-  // a char loop is cheaper than a regex call on short values, the regex wins on long ones
-  var start = 0;
-  if (string.length > 16) {
-    start = string.search(reservedChar);
-    if (start === -1) {
-      start = string.length;
-    }
-  } else {
-    while (start < string.length && isUnreserved(string.charCodeAt(start))) {
-      start += 1;
-    }
-  }
-  if (start === string.length) {
-    return string;
-  }
-  var out = string.slice(0, start);
-  for (var j = start; j < string.length; j += limit) {
-    var segment = string.slice(j, j + limit);
+  var out = '';
+  for (var j = 0; j < string.length; j += limit) {
+    var segment = string.length >= limit ? string.slice(j, j + limit) : string;
     if (j + limit < string.length) {
       var last = segment.charCodeAt(segment.length - 1);
       if (last >= 0xD800 && last <= 0xDBFF) {
@@ -99347,12 +98375,9 @@ var encode = function encode(str, defaultEncoder, charset, kind, format) {
         j -= 1;
       }
     }
-    // a string shorter than `limit` is one segment, so build it with `+=` and skip allocating an array;
-    // longer strings join each segment's pieces, which keeps the result flat instead of a deep rope of tiny strings
-    var arr = string.length >= limit ? [] : null;
+    var arr = [];
     for (var i = 0; i < segment.length; ++i) {
       var c = segment.charCodeAt(i);
-      var piece;
       if (c === 0x2D // -
       || c === 0x2E // .
       || c === 0x5F // _
@@ -99362,33 +98387,26 @@ var encode = function encode(str, defaultEncoder, charset, kind, format) {
       || c >= 0x61 && c <= 0x7A // A-Z
       || format === formats.RFC1738 && (c === 0x28 || c === 0x29) // ( )
       ) {
-        piece = segment.charAt(i);
-      } else if (c < 0x80) {
-        piece = hexTable[c];
-      } else if (c < 0x800) {
-        piece = hexTable[0xC0 | c >> 6] + hexTable[0x80 | c & 0x3F];
-      } else if (c < 0xD800 || c >= 0xE000) {
-        piece = hexTable[0xE0 | c >> 12] + hexTable[0x80 | c >> 6 & 0x3F] + hexTable[0x80 | c & 0x3F];
-      } else {
-        var next = segment.charCodeAt(i + 1);
-        if (c <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) {
-          i += 1;
-          c = 0x10000 + ((c & 0x3FF) << 10 | next & 0x3FF);
-          piece = hexTable[0xF0 | c >> 18] + hexTable[0x80 | c >> 12 & 0x3F] + hexTable[0x80 | c >> 6 & 0x3F] + hexTable[0x80 | c & 0x3F];
-        } else {
-          // a lone surrogate has no UTF-8 encoding; like `URLSearchParams` and `TextEncoder`, emit U+FFFD
-          piece = '%EF%BF%BD';
-        }
+        arr[arr.length] = segment.charAt(i);
+        continue;
       }
-      if (arr) {
-        arr[arr.length] = piece;
-      } else {
-        out += piece;
+      if (c < 0x80) {
+        arr[arr.length] = hexTable[c];
+        continue;
       }
+      if (c < 0x800) {
+        arr[arr.length] = hexTable[0xC0 | c >> 6] + hexTable[0x80 | c & 0x3F];
+        continue;
+      }
+      if (c < 0xD800 || c >= 0xE000) {
+        arr[arr.length] = hexTable[0xE0 | c >> 12] + hexTable[0x80 | c >> 6 & 0x3F] + hexTable[0x80 | c & 0x3F];
+        continue;
+      }
+      i += 1;
+      c = 0x10000 + ((c & 0x3FF) << 10 | segment.charCodeAt(i) & 0x3FF);
+      arr[arr.length] = hexTable[0xF0 | c >> 18] + hexTable[0x80 | c >> 12 & 0x3F] + hexTable[0x80 | c >> 6 & 0x3F] + hexTable[0x80 | c & 0x3F];
     }
-    if (arr) {
-      out += arr.join('');
-    }
+    out += arr.join('');
   }
   return out;
 };
@@ -99426,19 +98444,7 @@ var isBuffer = function isBuffer(obj) {
   if (!obj || _typeof(obj) !== 'object') {
     return false;
   }
-  return !!(obj.constructor && typeof obj.constructor.isBuffer === 'function' && obj.constructor.isBuffer(obj));
-};
-var isPrimitive = function isPrimitive(value) {
-  return value === null || _typeof(value) !== 'object' && typeof value !== 'function';
-};
-
-// an overflow object stands for an array past `arrayLimit`, so append its values the way `concat` spreads an array
-var appendOverflow = function appendOverflow(target, offset, source) {
-  var keys = Object.keys(source);
-  for (var i = 0; i < keys.length; ++i) {
-    target[offset + parseInt(keys[i], 10)] = source[keys[i]];
-  }
-  return markOverflow(target, offset + getMaxIndex(source));
+  return !!(obj.constructor && obj.constructor.isBuffer && obj.constructor.isBuffer(obj));
 };
 var combine = function combine(a, b, arrayLimit, plainObjects, throwOnLimitExceeded) {
   // If 'a' is already an overflow object, add to it
@@ -99446,30 +98452,12 @@ var combine = function combine(a, b, arrayLimit, plainObjects, throwOnLimitExcee
     if (throwOnLimitExceeded) {
       throw new RangeError('Array limit exceeded. Only ' + arrayLimit + ' element' + (arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
     }
-    if (isOverflow(b)) {
-      return appendOverflow(a, getMaxIndex(a) + 1, b);
-    }
-    // spread `b` one level, matching the `[].concat(a, b)` used below, so a
-    // collection appended to an already-overflowed object is flattened
-    // rather than nested under a single index
-    var bValues = isArray(b) ? b : [b];
-    var newIndex = getMaxIndex(a);
-    for (var i = 0; i < bValues.length; ++i) {
-      newIndex += 1;
-      a[newIndex] = bValues[i];
-    }
+    var newIndex = getMaxIndex(a) + 1;
+    a[newIndex] = b;
     setMaxIndex(a, newIndex);
     return a;
   }
-  if (isOverflow(b)) {
-    var head = [].concat(a);
-    return appendOverflow(arrayToObject(head, {
-      plainObjects: plainObjects
-    }), head.length, b);
-  }
-
-  // `concat` is slow, and two primitives leave it nothing to spread
-  var result = isPrimitive(a) && isPrimitive(b) ? [a, b] : [].concat(a, b);
+  var result = [].concat(a, b);
   if (result.length > arrayLimit) {
     if (throwOnLimitExceeded) {
       throw new RangeError('Array limit exceeded. Only ' + arrayLimit + ' element' + (arrayLimit === 1 ? '' : 's') + ' allowed in an array.');
@@ -99499,13 +98487,10 @@ module.exports = {
   encode: encode,
   isBuffer: isBuffer,
   isOverflow: isOverflow,
-  isPrimitive: isPrimitive,
   isRegExp: isRegExp,
   markOverflow: markOverflow,
   maybeMap: maybeMap,
-  merge: merge,
-  setProperty: setProperty,
-  toCoercible: toCoercible
+  merge: merge
 };
 
 /***/ }),
@@ -100149,7 +99134,7 @@ var fresh = __nccwpck_require__(5669);
 var fs = __nccwpck_require__(9896);
 var mime = __nccwpck_require__(5251);
 var ms = __nccwpck_require__(2521);
-var onFinished = __nccwpck_require__(2446);
+var onFinished = __nccwpck_require__(5507);
 var parseRange = __nccwpck_require__(5912);
 var path = __nccwpck_require__(6928);
 var statuses = __nccwpck_require__(2121);
@@ -103041,11 +102026,11 @@ conversions["RegExp"] = function (V, opts) {
 
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 var usm = __nccwpck_require__(9954);
 exports.implementation = /*#__PURE__*/function () {
   function URLImpl(constructorArgs) {
@@ -103464,8 +102449,8 @@ exports.parseURL = __nccwpck_require__(9954).parseURL;
 "use strict";
 
 
-function _createForOfIteratorHelper(e, t) { var _n2 = "undefined" != typeof Symbol && e[Symbol.iterator] || e["@@iterator"]; if (!_n2) { if (Array.isArray(e) || (_n2 = _unsupportedIterableToArray(e)) || t && e && "number" == typeof e.length) { _n2 && (e = _n2); var o = 0, F = function F() {}; return { s: F, n: function n() { return o >= e.length ? { done: !0 } : { done: !1, value: e[o++] }; }, e: function e(r) { throw r; }, f: F }; } throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); } var a, i, u = !0; return { s: function s() { _n2 = _n2.call(e); }, n: function n() { u = !0; var r = _n2.next(); return r.done ? { done: !0 } : { value: r.value, done: u = !1 }; }, e: function e(r) { a = !0, i = r; }, f: function f() { try { if (!u) { var r = _n2.return; if (null != r && (r = r.call(_n2), Object(r) !== r)) throw TypeError("iterator result is not an object"); } } finally { if (a) throw i; } } }; }
-function _unsupportedIterableToArray(t, e) { if (t) { if ("string" == typeof t) return _arrayLikeToArray(t, e); var o = {}.toString.call(t).slice(8, -1); return "Object" === o && t.constructor && (o = t.constructor.name), "Map" === o || "Set" === o ? Array.from(t) : "Arguments" === o || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(o) ? _arrayLikeToArray(t, e) : void 0; } }
+function _createForOfIteratorHelper(r, e) { var t = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (!t) { if (Array.isArray(r) || (t = _unsupportedIterableToArray(r)) || e && r && "number" == typeof r.length) { t && (r = t); var _n2 = 0, F = function F() {}; return { s: F, n: function n() { return _n2 >= r.length ? { done: !0 } : { done: !1, value: r[_n2++] }; }, e: function e(r) { throw r; }, f: F }; } throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); } var o, a = !0, u = !1; return { s: function s() { t = t.call(r); }, n: function n() { var r = t.next(); return a = r.done, r; }, e: function e(r) { u = !0, o = r; }, f: function f() { try { a || null == t.return || t.return(); } finally { if (u) throw o; } } }; }
+function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
 function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
 var punycode = __nccwpck_require__(4876);
 var tr46 = __nccwpck_require__(5619);
@@ -104760,18 +103745,18 @@ module.exports = {
  * @private
  */
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _inherits(t, r) { if ("function" != typeof r && null !== r) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(r && r.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), r && _setPrototypeOf(t, r); }
+function _inherits(t, e) { if ("function" != typeof e && null !== e) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(e && e.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), e && _setPrototypeOf(t, e); }
 function _setPrototypeOf(t, e) { return _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function (t, e) { return t.__proto__ = e, t; }, _setPrototypeOf(t, e); }
-function _callSuper(e, c, p) { return c = _getPrototypeOf(c), _possibleConstructorReturn(e, _isNativeReflectConstruct() ? Reflect.construct(c, p || [], _getPrototypeOf(e).constructor) : c.apply(e, p)); }
+function _callSuper(t, o, e) { return o = _getPrototypeOf(o), _possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], _getPrototypeOf(t).constructor) : o.apply(t, e)); }
 function _possibleConstructorReturn(t, e) { if (e && ("object" == _typeof(e) || "function" == typeof e)) return e; if (void 0 !== e) throw new TypeError("Derived constructors may only return object or undefined"); return _assertThisInitialized(t); }
 function _assertThisInitialized(e) { if (void 0 === e) throw new ReferenceError("this hasn't been initialised - super() hasn't been called"); return e; }
 function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function _isNativeReflectConstruct() { return !!t; })(); }
 function _getPrototypeOf(t) { return _getPrototypeOf = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function (t) { return t.__proto__ || Object.getPrototypeOf(t); }, _getPrototypeOf(t); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
 var Event = /*#__PURE__*/_createClass(
 /**
  * Create a new `Event`.
@@ -105130,11 +104115,11 @@ module.exports = {
 
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 var safeBuffer = __nccwpck_require__(3237);
 var Limiter = __nccwpck_require__(6592);
 var zlib = __nccwpck_require__(3106);
@@ -105595,11 +104580,11 @@ function inflateOnError(err) {
 
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 var safeBuffer = __nccwpck_require__(3237);
 var PerMessageDeflate = __nccwpck_require__(5052);
 var isValidUTF8 = __nccwpck_require__(2286);
@@ -106127,11 +105112,11 @@ function toArrayBuffer(buf) {
 
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 var safeBuffer = __nccwpck_require__(3237);
 var crypto = __nccwpck_require__(6982);
 var PerMessageDeflate = __nccwpck_require__(5052);
@@ -106571,14 +105556,14 @@ try {
 
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
-function _inherits(t, r) { if ("function" != typeof r && null !== r) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(r && r.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), r && _setPrototypeOf(t, r); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
+function _inherits(t, e) { if ("function" != typeof e && null !== e) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(e && e.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), e && _setPrototypeOf(t, e); }
 function _setPrototypeOf(t, e) { return _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function (t, e) { return t.__proto__ = e, t; }, _setPrototypeOf(t, e); }
-function _callSuper(e, c, p) { return c = _getPrototypeOf(c), _possibleConstructorReturn(e, _isNativeReflectConstruct() ? Reflect.construct(c, p || [], _getPrototypeOf(e).constructor) : c.apply(e, p)); }
+function _callSuper(t, o, e) { return o = _getPrototypeOf(o), _possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], _getPrototypeOf(t).constructor) : o.apply(t, e)); }
 function _possibleConstructorReturn(t, e) { if (e && ("object" == _typeof(e) || "function" == typeof e)) return e; if (void 0 !== e) throw new TypeError("Derived constructors may only return object or undefined"); return _assertThisInitialized(t); }
 function _assertThisInitialized(e) { if (void 0 === e) throw new ReferenceError("this hasn't been initialised - super() hasn't been called"); return e; }
 function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function _isNativeReflectConstruct() { return !!t; })(); }
@@ -107262,17 +106247,17 @@ function initAsClient(address, protocols, options) {
 
 
 function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
-function _createForOfIteratorHelper(e, t) { var _n = "undefined" != typeof Symbol && e[Symbol.iterator] || e["@@iterator"]; if (!_n) { if (Array.isArray(e) || (_n = _unsupportedIterableToArray(e)) || t && e && "number" == typeof e.length) { _n && (e = _n); var o = 0, F = function F() {}; return { s: F, n: function n() { return o >= e.length ? { done: !0 } : { done: !1, value: e[o++] }; }, e: function e(r) { throw r; }, f: F }; } throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); } var a, i, u = !0; return { s: function s() { _n = _n.call(e); }, n: function n() { u = !0; var r = _n.next(); return r.done ? { done: !0 } : { value: r.value, done: u = !1 }; }, e: function e(r) { a = !0, i = r; }, f: function f() { try { if (!u) { var r = _n.return; if (null != r && (r = r.call(_n), Object(r) !== r)) throw TypeError("iterator result is not an object"); } } finally { if (a) throw i; } } }; }
-function _unsupportedIterableToArray(t, e) { if (t) { if ("string" == typeof t) return _arrayLikeToArray(t, e); var o = {}.toString.call(t).slice(8, -1); return "Object" === o && t.constructor && (o = t.constructor.name), "Map" === o || "Set" === o ? Array.from(t) : "Arguments" === o || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(o) ? _arrayLikeToArray(t, e) : void 0; } }
+function _createForOfIteratorHelper(r, e) { var t = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (!t) { if (Array.isArray(r) || (t = _unsupportedIterableToArray(r)) || e && r && "number" == typeof r.length) { t && (r = t); var _n = 0, F = function F() {}; return { s: F, n: function n() { return _n >= r.length ? { done: !0 } : { done: !1, value: r[_n++] }; }, e: function e(r) { throw r; }, f: F }; } throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); } var o, a = !0, u = !1; return { s: function s() { t = t.call(r); }, n: function n() { var r = t.next(); return a = r.done, r; }, e: function e(r) { u = !0, o = r; }, f: function f() { try { a || null == t.return || t.return(); } finally { if (u) throw o; } } }; }
+function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
 function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
-function _classCallCheck(a, o) { if (!{}.isPrototypeOf.call(o.prototype, a)) throw new TypeError("Cannot call a class as a function"); }
-function _defineProperties(r, t) { for (var o = 0; o < t.length; o++) { var i = t[o]; i.enumerable = i.enumerable || !1, i.configurable = !0, "value" in i && (i.writable = !0), Object.defineProperty(r, _toPropertyKey(i.key), i); } }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
 function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
-function _toPropertyKey(r) { var o = _toPrimitive(r, "string"); return "symbol" == _typeof(o) ? o : o + ""; }
-function _toPrimitive(t, e) { if ("object" != _typeof(t) && "function" != typeof t || !t) return t; for (var i, o, r = _toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o; throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value"); }
-function _inherits(t, r) { if ("function" != typeof r && null !== r) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(r && r.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), r && _setPrototypeOf(t, r); }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
+function _inherits(t, e) { if ("function" != typeof e && null !== e) throw new TypeError("Super expression must either be null or a function"); t.prototype = Object.create(e && e.prototype, { constructor: { value: t, writable: !0, configurable: !0 } }), Object.defineProperty(t, "prototype", { writable: !1 }), e && _setPrototypeOf(t, e); }
 function _setPrototypeOf(t, e) { return _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function (t, e) { return t.__proto__ = e, t; }, _setPrototypeOf(t, e); }
-function _callSuper(e, c, p) { return c = _getPrototypeOf(c), _possibleConstructorReturn(e, _isNativeReflectConstruct() ? Reflect.construct(c, p || [], _getPrototypeOf(e).constructor) : c.apply(e, p)); }
+function _callSuper(t, o, e) { return o = _getPrototypeOf(o), _possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, e || [], _getPrototypeOf(t).constructor) : o.apply(t, e)); }
 function _possibleConstructorReturn(t, e) { if (e && ("object" == _typeof(e) || "function" == typeof e)) return e; if (void 0 !== e) throw new TypeError("Derived constructors may only return object or undefined"); return _assertThisInitialized(t); }
 function _assertThisInitialized(e) { if (void 0 === e) throw new ReferenceError("this hasn't been initialised - super() hasn't been called"); return e; }
 function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function _isNativeReflectConstruct() { return !!t; })(); }
@@ -107855,7 +106840,6 @@ var startServer = __nccwpck_require__(6496);
 var URL = __nccwpck_require__(7016);
 var path = __nccwpck_require__(6928);
 var injector = __nccwpck_require__(5484);
-var haBridge = __nccwpck_require__(5394);
 app.use(function (req, res, next) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, PATCH, DELETE');
@@ -108003,7 +106987,93 @@ app.all('*', function (req, res) {
 });
 app.listen(PORT, '127.0.0.1');
 try {
-  haBridge();
+  (function () {
+var http = require('http');
+var url = require('url');
+var PORT = 8091;
+var PERMITIDAS = ['192.168.1.236', '127.0.0.1'];
+var EDEN = 'http://samsung.com/appcontrol/operation/eden_resume';
+var primeId = null;
+function buscarPrime(cb) {
+  if (primeId) return cb(primeId);
+  tizen.application.getAppsInfo(function (apps) {
+    var app = apps.filter(function (a) {
+      return /prime\s*video/i.test(a.name);
+    })[0];
+    primeId = app ? app.id : null;
+    cb(primeId);
+  }, function () {
+    return cb(null);
+  });
+}
+function responder(res, codigo, datos) {
+  res.writeHead(codigo, {
+    'Content-Type': 'application/json'
+  });
+  res.end(JSON.stringify(datos));
+}
+function abrirPrime(gti, res) {
+  buscarPrime(function (id) {
+    if (!id) return responder(res, 500, {
+      ok: false,
+      error: 'Prime Video no encontrado'
+    });
+    try {
+      var control = new tizen.ApplicationControl(EDEN, null, null, null, [new tizen.ApplicationControlData('PAYLOAD', [JSON.stringify({
+        values: gti
+      })])]);
+      tizen.application.launchAppControl(control, id, function () {
+        return responder(res, 200, {
+          ok: true,
+          app: id,
+          gti
+        });
+      }, function (e) {
+        return responder(res, 500, {
+          ok: false,
+          app: id,
+          error: `${e.name}: ${e.message}`
+        });
+      });
+    } catch (e) {
+      responder(res, 500, {
+        ok: false,
+        error: String(e)
+      });
+    }
+  });
+}
+function iniciar() {
+  var servidor = http.createServer(function (req, res) {
+    var ip = String(req.socket.remoteAddress || '').replace('::ffff:', '');
+    if (PERMITIDAS.indexOf(ip) < 0) return responder(res, 403, {
+      ok: false
+    });
+    var u = url.parse(req.url, true);
+    if (u.pathname === '/estado') return buscarPrime(function (id) {
+      return responder(res, 200, {
+        ok: true,
+        prime: id
+      });
+    });
+    if (u.pathname === '/prime') {
+      var gti = String(u.query.gti || '');
+      if (!/^amzn1\.dv\.gti\.[0-9a-f-]{36}$/.test(gti)) return responder(res, 400, {
+        ok: false,
+        error: 'gti no válido'
+      });
+      return abrirPrime(gti, res);
+    }
+    responder(res, 404, {
+      ok: false
+    });
+  });
+  servidor.on('error', function () {});
+  servidor.listen(PORT, '0.0.0.0');
+}
+return iniciar;
+
+  })()();
 } catch (e) {}
 if (cobaltSetup()) {
   startServer();
@@ -108019,243 +107089,6 @@ module.exports = {
   onRequest: function onRequest() {},
   onStop: function onStop() {}
 };
-
-/***/ }),
-
-/***/ 2446:
-/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
-
-"use strict";
-/*!
- * on-finished
- * Copyright(c) 2013 Jonathan Ong
- * Copyright(c) 2014 Douglas Christopher Wilson
- * MIT Licensed
- */
-
-
-
-/**
- * Module exports.
- * @public
- */
-module.exports = onFinished;
-module.exports.isFinished = isFinished;
-
-/**
- * Module dependencies.
- * @private
- */
-
-var asyncHooks = tryRequireAsyncHooks();
-var first = __nccwpck_require__(3210);
-
-/**
- * Variables.
- * @private
- */
-
-/* istanbul ignore next */
-var defer = typeof setImmediate === 'function' ? setImmediate : function (fn) {
-  process.nextTick(fn.bind.apply(fn, arguments));
-};
-
-/**
- * Invoke callback when the response has finished, useful for
- * cleaning up resources afterwards.
- *
- * @param {object} msg
- * @param {function} listener
- * @return {object}
- * @public
- */
-
-function onFinished(msg, listener) {
-  if (isFinished(msg) !== false) {
-    defer(listener, null, msg);
-    return msg;
-  }
-
-  // attach the listener to the message
-  attachListener(msg, wrap(listener));
-  return msg;
-}
-
-/**
- * Determine if message is already finished.
- *
- * @param {object} msg
- * @return {boolean}
- * @public
- */
-
-function isFinished(msg) {
-  var socket = msg.socket;
-  var finished = writableEnded(msg);
-  if (typeof finished === 'boolean') {
-    // OutgoingMessage
-    return Boolean(finished || socket && !socket.writable);
-  }
-  if (typeof msg.complete === 'boolean') {
-    // IncomingMessage
-    return Boolean(msg.upgrade || !socket || !socket.readable || msg.complete && !msg.readable);
-  }
-
-  // don't know
-  return undefined;
-}
-
-/**
- * Attach a finished listener to the message.
- *
- * @param {object} msg
- * @param {function} callback
- * @private
- */
-
-function attachFinishedListener(msg, callback) {
-  var eeMsg;
-  var eeSocket;
-  var finished = false;
-  function onFinish(error) {
-    eeMsg.cancel();
-    eeSocket.cancel();
-    finished = true;
-    callback(error);
-  }
-
-  // finished on first message event
-  eeMsg = eeSocket = first([[msg, 'end', 'finish']], onFinish);
-  function onSocket(socket) {
-    // remove listener
-    msg.removeListener('socket', onSocket);
-    if (finished) return;
-    if (eeMsg !== eeSocket) return;
-
-    // finished on first socket event
-    eeSocket = first([[socket, 'error', 'close']], onFinish);
-  }
-  if (msg.socket) {
-    // socket already assigned
-    onSocket(msg.socket);
-    return;
-  }
-
-  // wait for socket to be assigned
-  msg.on('socket', onSocket);
-  if (msg.socket === undefined) {
-    // istanbul ignore next: node.js 0.8 patch
-    patchAssignSocket(msg, onSocket);
-  }
-}
-
-/**
- * Attach the listener to the message.
- *
- * @param {object} msg
- * @return {function}
- * @private
- */
-
-function attachListener(msg, listener) {
-  var attached = msg.__onFinished;
-
-  // create a private single listener with queue
-  if (!attached || !attached.queue) {
-    attached = msg.__onFinished = createListener(msg);
-    attachFinishedListener(msg, attached);
-  }
-  attached.queue.push(listener);
-}
-
-/**
- * Create listener on message.
- *
- * @param {object} msg
- * @return {function}
- * @private
- */
-
-function createListener(msg) {
-  function listener(err) {
-    if (msg.__onFinished === listener) msg.__onFinished = null;
-    if (!listener.queue) return;
-    var queue = listener.queue;
-    listener.queue = null;
-    for (var i = 0; i < queue.length; i++) {
-      queue[i](err, msg);
-    }
-  }
-  listener.queue = [];
-  return listener;
-}
-
-/**
- * Patch ServerResponse.prototype.assignSocket for node.js 0.8.
- *
- * @param {ServerResponse} res
- * @param {function} callback
- * @private
- */
-
-// istanbul ignore next: node.js 0.8 patch
-function patchAssignSocket(res, callback) {
-  var assignSocket = res.assignSocket;
-  if (typeof assignSocket !== 'function') return;
-
-  // res.on('socket', callback) is broken in 0.8
-  res.assignSocket = function _assignSocket(socket) {
-    assignSocket.call(this, socket);
-    callback(socket);
-  };
-}
-
-/**
- * Try to require async_hooks
- * @private
- */
-
-function tryRequireAsyncHooks() {
-  try {
-    return __nccwpck_require__(290);
-  } catch (e) {
-    return {};
-  }
-}
-
-/**
- * Wrap function with async resource, if possible.
- * AsyncResource.bind static method backported.
- * @private
- */
-
-function wrap(fn) {
-  var res;
-
-  // create anonymous resource
-  if (asyncHooks.AsyncResource) {
-    res = new asyncHooks.AsyncResource(fn.name || 'bound-anonymous-fn');
-  }
-
-  // incompatible node.js
-  if (!res || !res.runInAsyncScope) {
-    return fn;
-  }
-
-  // return bound function
-  return res.runInAsyncScope.bind(res, fn, null);
-}
-
-/**
- * Determines if a writable stream has finished.
- *
- * @param {Object} res
- * @returns {boolean}
- * @private
- */
-function writableEnded(res) {
-  return typeof res.writableEnded === 'boolean' ? res.writableEnded : res.finished;
-}
 
 /***/ }),
 
@@ -108578,96 +107411,6 @@ function checkAndSetupCobaltContent() {
   return copyCertToCertFolder(caCert);
 }
 module.exports = checkAndSetupCobaltContent;
-
-/***/ }),
-
-/***/ 5394:
-/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
-
-var http = __nccwpck_require__(8611);
-var url = __nccwpck_require__(7016);
-var PORT = 8091;
-var PERMITIDAS = ['192.168.1.236', '127.0.0.1'];
-var EDEN = 'http://samsung.com/appcontrol/operation/eden_resume';
-var primeId = null;
-function buscarPrime(cb) {
-  if (primeId) return cb(primeId);
-  tizen.application.getAppsInfo(function (apps) {
-    var app = apps.find(function (a) {
-      return /prime\s*video/i.test(a.name);
-    });
-    primeId = app ? app.id : null;
-    cb(primeId);
-  }, function () {
-    return cb(null);
-  });
-}
-function responder(res, codigo, datos) {
-  res.writeHead(codigo, {
-    'Content-Type': 'application/json'
-  });
-  res.end(JSON.stringify(datos));
-}
-function abrirPrime(gti, res) {
-  buscarPrime(function (id) {
-    if (!id) return responder(res, 500, {
-      ok: false,
-      error: 'Prime Video no encontrado'
-    });
-    try {
-      var control = new tizen.ApplicationControl(EDEN, null, null, null, [new tizen.ApplicationControlData('PAYLOAD', [JSON.stringify({
-        values: gti
-      })])]);
-      tizen.application.launchAppControl(control, id, function () {
-        return responder(res, 200, {
-          ok: true,
-          app: id,
-          gti
-        });
-      }, function (e) {
-        return responder(res, 500, {
-          ok: false,
-          app: id,
-          error: `${e.name}: ${e.message}`
-        });
-      });
-    } catch (e) {
-      responder(res, 500, {
-        ok: false,
-        error: String(e)
-      });
-    }
-  });
-}
-function iniciar() {
-  var servidor = http.createServer(function (req, res) {
-    var ip = String(req.socket.remoteAddress || '').replace('::ffff:', '');
-    if (!PERMITIDAS.includes(ip)) return responder(res, 403, {
-      ok: false
-    });
-    var u = url.parse(req.url, true);
-    if (u.pathname === '/estado') return buscarPrime(function (id) {
-      return responder(res, 200, {
-        ok: true,
-        prime: id
-      });
-    });
-    if (u.pathname === '/prime') {
-      var gti = String(u.query.gti || '');
-      if (!/^amzn1\.dv\.gti\.[0-9a-f-]{36}$/.test(gti)) return responder(res, 400, {
-        ok: false,
-        error: 'gti no válido'
-      });
-      return abrirPrime(gti, res);
-    }
-    responder(res, 404, {
-      ok: false
-    });
-  });
-  servidor.on('error', function () {});
-  servidor.listen(PORT, '0.0.0.0');
-}
-module.exports = iniciar;
 
 /***/ }),
 
