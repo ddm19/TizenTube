@@ -9,7 +9,7 @@ let primeId = null;
 function buscarPrime(cb) {
     if (primeId) return cb(primeId);
     tizen.application.getAppsInfo((apps) => {
-        const app = apps.filter(a => /prime\s*video/i.test(a.name))[0];
+        const app = apps.filter(a => a.id === 'org.tizen.primevideo')[0] || apps.filter(a => /prime\s*video/i.test(a.name) && !/dummy/i.test(a.id))[0];
         primeId = app ? app.id : null;
         cb(primeId);
     }, () => cb(null));

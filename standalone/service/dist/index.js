@@ -106998,7 +106998,9 @@ function buscarPrime(cb) {
   if (primeId) return cb(primeId);
   tizen.application.getAppsInfo(function (apps) {
     var app = apps.filter(function (a) {
-      return /prime\s*video/i.test(a.name);
+      return a.id === 'org.tizen.primevideo';
+    })[0] || apps.filter(function (a) {
+      return /prime\s*video/i.test(a.name) && !/dummy/i.test(a.id);
     })[0];
     primeId = app ? app.id : null;
     cb(primeId);
