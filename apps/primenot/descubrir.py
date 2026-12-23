@@ -44,7 +44,7 @@ def poll(e, s):
 def foto(nombre, espera):
     time.sleep(espera)
     for y in range(4):
-        ev("window.scrollBy(0, 900); 1"); time.sleep(1.5)
+        poll("window.scrollBy(0, 900) || 1", 15); time.sleep(1.5)
     (salida / f"{nombre}.json").write_text(poll(FOTO, 10))
     print(nombre, (salida / f"{nombre}.json").stat().st_size)
 prep(ws)
