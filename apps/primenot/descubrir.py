@@ -46,10 +46,13 @@ def foto(nombre, espera):
     for y in range(4):
         poll("window.scrollBy(0, 900) || 1", 15); time.sleep(1.5)
     (salida / f"{nombre}.json").write_text(poll(FOTO, 10))
+    (salida / f"{nombre}_h.json").write_text(poll("(document.getElementById('dv-web-page-hydration-data') || {}).textContent || 'x'", 10))
     print(nombre, (salida / f"{nombre}.json").stat().st_size)
+PRUEBA = r"""(async () => { const out = []; for (const [u, h] of [['/detail/0HHC502324Z5XLVFA2WCWMW36S/', {}], ['/detail/0HHC502324Z5XLVFA2WCWMW36S/', {'accept': 'application/json'}], ['/detail/0HHC502324Z5XLVFA2WCWMW36S/?dvWebSPAClientVersion=1', {'accept': 'application/json', 'x-requested-with': 'XMLHttpRequest'}], ['/search/ref=atv_nb_sug?phrase=aquaman', {'accept': 'application/json', 'x-requested-with': 'XMLHttpRequest'}]]) { try { const r = await fetch(u, {headers: h, credentials: 'include'}); const t = await r.text(); out.push([u, JSON.stringify(h), r.status, r.headers.get('content-type'), t.length, t.slice(0, 200)]); } catch (e) { out.push(String(e)); } } return JSON.stringify(out); })()"""
 prep(ws)
 ws.cmd("Page.navigate", url="https://www.primevideo.com/")
 foto("portada", 10)
+(salida / "pruebas.json").write_text(poll(PRUEBA, 25))
 ws.cmd("Page.navigate", url=p.BUSQUEDA)
 time.sleep(3)
 enlace = poll(p.RESULTADO, 15)
