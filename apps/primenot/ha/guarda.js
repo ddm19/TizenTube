@@ -30,11 +30,32 @@
     return u;
   };
   const anadir = Node.prototype.appendChild;
+  let guardado = null;
+  try { guardado = localStorage.getItem('pn_sdk'); } catch (e) {}
+  let pre = null;
+  if (guardado && /[?&]autoplay=1/.test(location.search)) {
+    const s = document.createElement('script');
+    s.crossOrigin = 'anonymous';
+    s.src = guardado;
+    pre = { url: guardado, hecho: new Promise((res) => { s.onload = () => res(true); s.onerror = () => res(false); }) };
+    anadir.call(document.documentElement, s);
+    info.pre = t();
+    pre.hecho.then((ok) => (info.preListo = [t(), ok]));
+  }
   let primero = null;
   let listo = null;
   const envolver = (original) => function (nodo) {
     if (nodo && nodo.tagName === 'SCRIPT' && nodo.src && blobs.has(nodo.src) && fuentes.length) {
       const talla = blobs.get(nodo.src);
+      const real = fuentes[0];
+      if (real !== guardado) { try { localStorage.setItem('pn_sdk', real); } catch (e) {} }
+      if (pre && pre.url === real && !primero) {
+        const padre = this, args = arguments;
+        primero = { talla, hecho: pre.hecho };
+        info.duplicados++;
+        pre.hecho.then((ok) => (ok ? setTimeout(() => nodo.dispatchEvent(new Event('load')), 0) : original.apply(padre, args)));
+        return nodo;
+      }
       if (primero && primero.talla === talla) {
         info.duplicados++;
         primero.hecho.then(() => setTimeout(() => nodo.dispatchEvent(new Event('load')), 0));
@@ -55,7 +76,7 @@
         anadir.call(document.head || document.documentElement, otro);
       }, true);
       nodo.crossOrigin = 'anonymous';
-      nodo.src = fuentes[0];
+      nodo.src = real;
       info.origen++;
     }
     return original.apply(this, arguments);
