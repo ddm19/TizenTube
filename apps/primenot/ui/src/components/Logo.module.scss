@@ -1,0 +1,3 @@
+@use '../theme' as *;
+.logo { font: 800 40px/1 'Amazon Ember', Arial, sans-serif; letter-spacing: -1px; color: $text; }
+.tick { color: $accent; }

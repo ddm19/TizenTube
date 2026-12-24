@@ -1,0 +1,86 @@
+import { keyOf } from './keys';
+
+const CSS = `
+html, body { background: #000 !important; overflow: hidden !important; cursor: none !important; }
+body * { visibility: hidden !important; }
+.pn-player, .pn-player * { visibility: visible !important; }
+.pn-player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483646 !important; background: #000 !important; }
+.pn-player video { width: 100% !important; height: 100% !important; object-fit: contain !important; }
+#pn-osd, #pn-osd * { visibility: visible !important; }
+#pn-osd { position: fixed; left: 0; right: 0; bottom: 0; padding: 60px 96px 56px; z-index: 2147483647; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: #fff; font: 600 28px Arial, sans-serif; opacity: 0; transition: opacity .25s; }
+#pn-osd.on { opacity: 1; }
+#pn-osd .t { font: 700 34px Arial, sans-serif; margin-bottom: 22px; }
+#pn-osd .bar { height: 8px; background: rgba(255,255,255,.25); border-radius: 4px; overflow: hidden; }
+#pn-osd .fill { height: 100%; background: #1a98ff; }
+#pn-osd .row { display: flex; justify-content: space-between; margin-top: 14px; color: #ccd; }
+`;
+
+const fmt = (t: number) => {
+  if (!isFinite(t)) return '0:00';
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = Math.floor(t % 60);
+  return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(s).padStart(2, '0')}`;
+};
+
+export function startPlayer(): void {
+  const style = document.createElement('style');
+  style.textContent = CSS;
+  document.documentElement.appendChild(style);
+  let video: HTMLVideoElement | null = null;
+  let hideAt = 0;
+  const osd = document.createElement('div');
+  osd.id = 'pn-osd';
+  osd.innerHTML = '<div class="t"></div><div class="bar"><div class="fill"></div></div><div class="row"><span class="a"></span><span class="b"></span></div>';
+
+  const find = () => {
+    const v = [...document.querySelectorAll('video')].find((x) => x.videoWidth > 0 || x.readyState > 0) || null;
+    if (v && v !== video) {
+      video = v;
+      document.querySelectorAll('.pn-player').forEach((e) => e.classList.remove('pn-player'));
+      const box = (v.closest('[class*="webPlayer"]') as HTMLElement) || v.parentElement;
+      box?.classList.add('pn-player');
+    }
+    if (!osd.isConnected && document.body) document.body.appendChild(osd);
+  };
+
+  const show = () => {
+    hideAt = Date.now() + 4000;
+    osd.classList.add('on');
+  };
+
+  setInterval(() => {
+    find();
+    if (video) {
+      const title = document.title.replace(/^Prime Video:\s*/, '');
+      (osd.querySelector('.t') as HTMLElement).textContent = title;
+      (osd.querySelector('.fill') as HTMLElement).style.width = `${(video.currentTime / (video.duration || 1)) * 100}%`;
+      (osd.querySelector('.a') as HTMLElement).textContent = fmt(video.currentTime);
+      (osd.querySelector('.b') as HTMLElement).textContent = `-${fmt((video.duration || 0) - video.currentTime)}`;
+    }
+    if (hideAt && Date.now() > hideAt && video && !video.paused) {
+      osd.classList.remove('on');
+      hideAt = 0;
+    }
+  }, 500);
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const k = keyOf(e);
+      if (!k) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (k === 'back' || k === 'stop') {
+        history.length > 1 ? history.back() : location.assign('/');
+        return;
+      }
+      show();
+      if (!video) return;
+      if (k === 'ok' || k === 'playpause') video.paused ? video.play() : video.pause();
+      else if (k === 'play') video.play();
+      else if (k === 'pause') video.pause();
+      else if (k === 'right' || k === 'ff') video.currentTime = Math.min(video.duration - 1, video.currentTime + 10);
+      else if (k === 'left' || k === 'rw') video.currentTime = Math.max(0, video.currentTime - 10);
+    },
+    true,
+  );
+}

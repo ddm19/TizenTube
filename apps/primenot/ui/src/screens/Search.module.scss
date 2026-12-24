@@ -1,0 +1,10 @@
+@use '../theme' as *;
+.screen { position: absolute; inset: 0; overflow: hidden; background: $bg; }
+.top { display: flex; gap: 60px; padding: 70px $pad 0; height: 470px; }
+.kb { display: grid; grid-template-columns: repeat(7, 64px); gap: 10px; align-content: start; }
+.key { height: 64px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; font: 700 28px Arial, sans-serif; color: $text; transition: all 0.12s; }
+.keyFocused { background: $focus; color: $bg; transform: scale(1.1); }
+.query { flex: 1; }
+.field { font: 700 52px Arial, sans-serif; color: $text; border-bottom: 3px solid $muted; padding-bottom: 12px; min-height: 64px; }
+.hint { font: 400 26px Arial, sans-serif; color: $muted; margin-top: 20px; }
+.results { position: absolute; left: 0; right: 0; top: 520px; transition: transform 0.25s; }

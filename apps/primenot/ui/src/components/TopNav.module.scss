@@ -1,0 +1,8 @@
+@use '../theme' as *;
+.bar { position: absolute; top: 0; left: 0; right: 0; height: 120px; display: flex; align-items: center; gap: 40px; padding: 0 $pad; z-index: 5; background: linear-gradient(rgba(0, 5, 13, 0.9), transparent); }
+.items { display: flex; gap: 12px; margin-left: 32px; }
+.item { padding: 12px 24px; border-radius: 999px; font: 600 28px Arial, sans-serif; color: $muted; transition: all 0.15s; }
+.current { color: $text; }
+.focused { background: $focus; color: $bg; transform: scale(1.06); }
+.profile { margin-left: auto; display: flex; align-items: center; gap: 14px; font: 600 26px Arial, sans-serif; color: $muted; }
+.avatar { width: 52px; height: 52px; border-radius: 50%; background: $accent; color: $text; display: grid; place-items: center; font-weight: 800; }

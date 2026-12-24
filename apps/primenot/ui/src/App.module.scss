@@ -1,0 +1,2 @@
+@use './theme' as *;
+.root { position: fixed; inset: 0; z-index: 2147483647; background: $bg; color: $text; font-family: Arial, sans-serif; overflow: hidden; cursor: none; -webkit-font-smoothing: antialiased; }
