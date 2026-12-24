@@ -38,8 +38,9 @@
     s.crossOrigin = 'anonymous';
     s.src = guardado;
     pre = { url: guardado, hecho: new Promise((res) => { s.onload = () => res(true); s.onerror = () => res(false); }) };
-    anadir.call(document.documentElement, s);
-    info.pre = t();
+    const meter = () => { anadir.call(document.documentElement, s); info.pre = t(); };
+    if (document.documentElement) meter();
+    else new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); meter(); } }).observe(document, { childList: true });
     pre.hecho.then((ok) => (info.preListo = [t(), ok]));
   }
   let primero = null;
