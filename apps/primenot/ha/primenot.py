@@ -21,6 +21,7 @@ APP = "PrimeDani1.PrimeWeb"
 GUARDA_VIEJA = "(() => { const r = navigator.requestMediaKeySystemAccess && navigator.requestMediaKeySystemAccess.bind(navigator); if (r) navigator.requestMediaKeySystemAccess = (k, c) => /playready/i.test(k) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : r(k, c); })();"
 PATRONES = [
     {"urlPattern": "*GetVodPlaybackResources*", "requestStage": "Response"},
+    {"urlPattern": "*ATVWebPlayerSDK.js*", "requestStage": "Response"},
     {"urlPattern": "*getVideoAds*", "requestStage": "Request"},
     {"urlPattern": "*/getAds?*", "requestStage": "Request"},
     {"urlPattern": "*DVWebClient*", "resourceType": "Script", "requestStage": "Request"},
@@ -87,6 +88,13 @@ class Daemon:
                 self.c.cmd("Fetch.fulfillRequest", requestId=rid, responseCode=ev["responseStatusCode"], responseHeaders=cab,
                            body=base64.b64encode(nuevo.encode()).decode())
                 log(f"anuncios quitados: {quitados}")
+            elif "ATVWebPlayerSDK.js" in url and ev.get("responseStatusCode") == 200:
+                cab = [h for h in ev.get("responseHeaders", []) if h["name"].lower() not in ("cache-control", "expires", "age")]
+                cab.append({"name": "Cache-Control", "value": "public, max-age=86400"})
+                self.c.cmd("Fetch.continueResponse", requestId=rid, responseCode=200, responseHeaders=cab)
+                log("sdk en caché 1 día")
+            elif "responseStatusCode" in ev:
+                self.c.cmd("Fetch.continueRequest", requestId=rid)
             elif "getVideoAds" in url or "/getAds?" in url:
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
             elif ev.get("resourceType") == "Script" and self.modo != "player" and not ("autoplay=1" in self.url or "atv_plr" in self.url):
