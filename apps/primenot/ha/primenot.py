@@ -102,7 +102,10 @@ def main():
         return
     puerto = m[1]
     log(f"lanzada en {puerto} destino={destino}")
-    if not esperar_web(puerto):
+    try:
+        ws, _ = p._esperar(puerto, p.LISTA, 25)
+        ws.s.close()
+    except OSError:
         log("la web no cargó")
     ses = Sesion(puerto, bundle)
     ses.conectar()

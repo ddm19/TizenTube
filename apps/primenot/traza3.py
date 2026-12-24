@@ -4,8 +4,8 @@ import primenot as pn
 bundle = pn.BUNDLE.read_text()
 p._sdb('0 kill PrimeDani1'); time.sleep(1)
 P = re.search(r'port:\s*(\d+)', p._sdb('0 debug PrimeDani1.PrimeWeb'))[1]
-print("puerto", P, "web", pn.esperar_web(P))
-ws = p.Ws(p._pagina(P))
+ws, _ = p._esperar(P, p.LISTA, 25)
+print("puerto", P, "cargada")
 ws.cmd("Network.setUserAgentOverride", userAgent=pn.UA, platform="Win32")
 ws.cmd("Page.addScriptToEvaluateOnNewDocument", source=pn.GUARDA)
 ws.cmd("Page.navigate", url=pn.INICIO)
