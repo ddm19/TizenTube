@@ -25,7 +25,6 @@ SOLO_PLAYER = [{"urlPattern": "*", "resourceType": "Image", "requestStage": "Req
               [{"urlPattern": f"*{t}*", "requestStage": "Request"} for t in TELEMETRIA]
 PATRONES = [
     {"urlPattern": "*GetVodPlaybackResources*", "requestStage": "Response"},
-    {"urlPattern": "*ATVWebPlayerSDK.js*", "requestStage": "Response"},
     {"urlPattern": "*getVideoAds*", "requestStage": "Request"},
     {"urlPattern": "*/getAds?*", "requestStage": "Request"},
     {"urlPattern": "*DVWebClient*", "resourceType": "Script", "requestStage": "Request"},
@@ -103,11 +102,6 @@ class Daemon:
                 self.c.cmd("Fetch.fulfillRequest", requestId=rid, responseCode=ev["responseStatusCode"], responseHeaders=cab,
                            body=base64.b64encode(nuevo.encode()).decode())
                 log(f"anuncios quitados: {quitados}")
-            elif "ATVWebPlayerSDK.js" in url and ev.get("responseStatusCode") == 200:
-                cab = [h for h in ev.get("responseHeaders", []) if h["name"].lower() not in ("cache-control", "expires", "age")]
-                cab.append({"name": "Cache-Control", "value": "public, max-age=86400"})
-                self.c.cmd("Fetch.continueResponse", requestId=rid, responseCode=200, responseHeaders=cab)
-                log("sdk en caché 1 día")
             elif "responseStatusCode" in ev:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
             elif self.modo == "player" and (ev.get("resourceType") in ("Image", "Font") or any(t in url for t in TELEMETRIA)):
