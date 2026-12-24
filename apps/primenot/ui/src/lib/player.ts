@@ -56,6 +56,8 @@ export function startPlayer(): void {
   let video: HTMLVideoElement | null = null;
   let hideAt = 0;
   const ready = () => {
+    if (!load.isConnected) return;
+    (window as unknown as { __pnReady?: number }).__pnReady = Date.now();
     load.classList.add('off');
     setTimeout(() => load.remove(), 350);
   };
