@@ -15,10 +15,6 @@ function blockPlayReady() {
     /playready/i.test(keySystem) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : original(keySystem, config);
 }
 
-function silenceSite() {
-  setInterval(() => document.querySelectorAll('video').forEach((v) => { v.muted = true; if (!v.paused) v.pause(); }), 400);
-}
-
 function mountUi() {
   const style = document.createElement('style');
   style.textContent = 'html,body{background:#00050d!important;overflow:hidden!important} body>*:not(#primenot){visibility:hidden!important}';
@@ -33,7 +29,7 @@ if (!window.__primenot && location.hostname === 'www.primevideo.com') {
   window.__primenot = true;
   blockPlayReady();
   const isPlayer = /[?&]autoplay=1/.test(location.search);
-  const start = () => (isPlayer ? startPlayer() : (silenceSite(), mountUi()));
+  const start = () => (isPlayer ? startPlayer() : mountUi());
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 }
