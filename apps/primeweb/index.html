@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Prime Web</title></head>
-<body style="background:#000;color:#fff;font:32px sans-serif">Cargando Prime Video…
-<script>location.replace('https://www.primevideo.com/');</script>
+<html><head><meta charset="utf-8"><title>Primen't</title>
+<style>html,body{margin:0;height:100%;background:#00050d;display:grid;place-items:center;font:800 96px Arial,sans-serif;color:#fff;letter-spacing:-2px}b{color:#1a98ff}</style>
+</head><body>primen<b>&rsquo;</b>t
+<script>
+try { tizen.tvinputdevice.registerKeyBatch(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaFastForward', 'MediaRewind', 'MediaStop']); } catch (e) {}
+setTimeout(function () { location.replace('https://www.primevideo.com/'); }, 400);
+</script>
 </body></html>
