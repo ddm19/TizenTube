@@ -57,7 +57,12 @@ class Ws:
         carga = json.dumps({"id": self.n, "method": metodo, "params": params}).encode()
         masc = os.urandom(4)
         k = len(carga)
-        cab = bytes([0x81]) + (bytes([0x80 | k]) if k < 126 else bytes([0xFE]) + struct.pack(">H", k))
+        if k < 126:
+            cab = bytes([0x81, 0x80 | k])
+        elif k < 65536:
+            cab = bytes([0x81, 0xFE]) + struct.pack(">H", k)
+        else:
+            cab = bytes([0x81, 0xFF]) + struct.pack(">Q", k)
         self.s.sendall(cab + masc + bytes(c ^ masc[i % 4] for i, c in enumerate(carga)))
         while True:
             m = json.loads(self._trama())
