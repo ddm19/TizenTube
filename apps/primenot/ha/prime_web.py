@@ -9,14 +9,6 @@ import urllib.request
 
 TV = "192.168.1.128"
 APP = "PrimeDani1.PrimeWeb"
-BUSQUEDA = "https://www.primevideo.com/search/ref=atv_nb_sug?phrase=la%20que%20se%20avecina"
-LEER = """(() => {
-  const b = [...document.querySelectorAll('a[data-testid="dp-atf-play-button"][href*="watch?gti="]')];
-  const e = b.find(x => /resume/.test(x.href)) || b.find(x => /reanudar|continuar/i.test(x.innerText)) || b[0];
-  return e ? e.href : '';
-})()"""
-
-
 class Ws:
     def __init__(self, url):
         m = re.match(r"ws://([^:/]+):(\d+)(/.*)", url)
@@ -91,49 +83,3 @@ def _sdb(orden):
         except OSError:
             time.sleep(1.5)
     return canal.orden(orden)
-
-
-LISTA = "location.host == 'www.primevideo.com' && document.readyState == 'complete' ? 'ok' : ''"
-RESULTADO = """(() => {
-  const a = document.querySelector('a[href*="0HHC502324Z5XLVFA2WCWMW36S"]') || [...document.querySelectorAll('a[href*="/detail/"]')].find(x => /avecina/i.test(x.innerText + ' ' + (x.getAttribute('aria-label') || '') + ' ' + ((x.querySelector('img') || {}).alt || '')));
-  return a ? a.getAttribute('href') : '';
-})()"""
-
-
-def _esperar(puerto, expr, segundos):
-    ws = None
-    fin = time.time() + segundos
-    while time.time() < fin:
-        try:
-            if ws:
-                ws.s.close()
-            ws = Ws(_pagina(puerto))
-            v = ws.cmd("Runtime.evaluate", expression=expr, returnByValue=True).get("result", {}).get("value", "")
-            if v:
-                return ws, v
-        except OSError:
-            ws = None
-        time.sleep(1)
-    raise OSError(f"sin respuesta: {expr[:40]}")
-
-
-def episodio():
-    paquete = APP.split(".")[0]
-    _sdb(f"0 kill {paquete}")
-    time.sleep(1)
-    r = _sdb(f"0 debug {APP}")
-    m = re.search(r"port:\s*(\d+)", r)
-    if not m:
-        raise OSError(r.strip())
-    try:
-        ws, _ = _esperar(m[1], LISTA, 20)
-        ws.cmd("Page.navigate", url=BUSQUEDA)
-        time.sleep(2)
-        ws, enlace = _esperar(m[1], RESULTADO, 15)
-        ws.cmd("Runtime.evaluate", expression=f"setTimeout(() => location.assign({json.dumps(enlace)}), 100); 1")
-        time.sleep(3)
-        ws, href = _esperar(m[1], LEER, 15)
-    finally:
-        _sdb(f"0 kill {paquete}")
-    g = re.search(r"gti=(amzn1\.dv\.gti\.[0-9a-f-]+)", href)
-    return g[1] if g else ""

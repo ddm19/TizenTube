@@ -84,11 +84,6 @@ def instalar(valor):
     print(canal.instalar(str(firmado), paquete))
 
 
-def episodio():
-    import prime_web
-    print(prime_web.episodio())
-
-
 def primenot(destino=""):
     import subprocess
     subprocess.Popen([sys.executable, str(BASE / "primenot.py"), destino], cwd=str(BASE), start_new_session=True,
@@ -104,7 +99,7 @@ def vigilante():
 
 
 acciones = {"http": http, "cerrar": cerrar, "estado": estado, "abrir": abrir, "teclas": teclas,
-            "sdb": sdb, "lanzar": lanzar, "instalar": instalar, "episodio": episodio, "primenot": primenot, "vigilante": vigilante}
+            "sdb": sdb, "lanzar": lanzar, "instalar": instalar, "primenot": primenot, "vigilante": vigilante}
 accion = sys.argv[1] if len(sys.argv) > 1 else ""
 if accion not in acciones:
     sys.exit("accion invalida")
