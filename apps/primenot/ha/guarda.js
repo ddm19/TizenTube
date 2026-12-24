@@ -44,6 +44,7 @@
         otro.onerror = () => nodo.dispatchEvent(new Event('error'));
         anadir.call(document.head || document.documentElement, otro);
       }, true);
+      nodo.crossOrigin = 'anonymous';
       nodo.src = fuentes[0];
       info.origen++;
     }

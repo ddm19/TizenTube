@@ -4,6 +4,7 @@ import { daemonMode } from './nav';
 const CSS = `
 html, body { background: transparent !important; overflow: hidden !important; cursor: none !important; }
 body * { visibility: hidden !important; }
+#a-page { display: none !important; }
 .pn-player, .pn-player * { visibility: visible !important; }
 .pn-player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483646 !important; background: transparent !important; }
 .pn-player video { width: 100% !important; height: 100% !important; object-fit: contain !important; }
