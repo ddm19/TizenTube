@@ -14,6 +14,7 @@ BUNDLE = BASE / "primenot.js"
 LOG = BASE / "primenot.log"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 INICIO = "https://www.primevideo.com/"
+GUARDA = "(() => { const r = navigator.requestMediaKeySystemAccess && navigator.requestMediaKeySystemAccess.bind(navigator); if (r) navigator.requestMediaKeySystemAccess = (k, c) => /playready/i.test(k) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : r(k, c); })();"
 APP = "PrimeDani1.PrimeWeb"
 
 
@@ -41,6 +42,7 @@ class Sesion:
     def conectar(self):
         self.ws = p.Ws(p._pagina(self.puerto))
         self.ws.cmd("Network.setUserAgentOverride", userAgent=UA, platform="Win32")
+        self.ws.cmd("Page.addScriptToEvaluateOnNewDocument", source=GUARDA)
         self.ws.cmd("Page.addScriptToEvaluateOnNewDocument", source=self.bundle)
 
     def evaluar(self, expr):
