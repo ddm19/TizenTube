@@ -1,10 +1,10 @@
 import { keyOf } from './keys';
 
 const CSS = `
-html, body { background: #000 !important; overflow: hidden !important; cursor: none !important; }
+html, body { background: transparent !important; overflow: hidden !important; cursor: none !important; }
 body * { visibility: hidden !important; }
 .pn-player, .pn-player * { visibility: visible !important; }
-.pn-player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483646 !important; background: #000 !important; }
+.pn-player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483646 !important; background: transparent !important; }
 .pn-player video { width: 100% !important; height: 100% !important; object-fit: contain !important; }
 #pn-osd, #pn-osd * { visibility: visible !important; }
 #pn-osd { position: fixed; left: 0; right: 0; bottom: 0; padding: 60px 96px 56px; z-index: 2147483647; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: #fff; font: 600 28px Arial, sans-serif; opacity: 0; transition: opacity .25s; }
