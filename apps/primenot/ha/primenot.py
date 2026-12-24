@@ -41,6 +41,7 @@ class Sesion:
 
     def conectar(self):
         self.ws = p.Ws(p._pagina(self.puerto))
+        self.ws.cmd("Page.enable")
         self.ws.cmd("Network.setUserAgentOverride", userAgent=UA, platform="Win32")
         self.ws.cmd("Page.addScriptToEvaluateOnNewDocument", source=GUARDA)
         self.ws.cmd("Page.addScriptToEvaluateOnNewDocument", source=self.bundle)
@@ -123,12 +124,16 @@ def main():
             ses.evaluar(f"sessionStorage.setItem('pn_stack', {json.dumps(pila)}); 1")
             ses.ir("https://www.primevideo.com" + url)
     fallos = 0
+    recargas = 0
     while True:
         time.sleep(2)
         try:
             if ses.evaluar("window.__primenot === true ? 1 : 0") == 0:
-                log("documento sin inyectar, recargo")
-                ses.ws.cmd("Page.reload")
+                recargas += 1
+                log(f"documento sin inyectar ({recargas})")
+                if recargas <= 3:
+                    ses.conectar()
+                    ses.ws.cmd("Page.reload")
             fallos = 0
         except OSError:
             try:
