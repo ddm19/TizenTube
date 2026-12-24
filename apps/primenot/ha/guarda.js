@@ -2,7 +2,17 @@
   const r = navigator.requestMediaKeySystemAccess && navigator.requestMediaKeySystemAccess.bind(navigator);
   if (r) navigator.requestMediaKeySystemAccess = (k, c) => /playready/i.test(k) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : r(k, c);
 
-  const info = (window.__pnsdk = { origen: 0, duplicados: 0, error: 0 });
+  const info = (window.__pnsdk = { origen: 0, duplicados: 0, error: 0, nav: [], ev: [] });
+  const t = () => Math.round(performance.now());
+  ['pushState', 'replaceState'].forEach((m) => {
+    const o = history[m];
+    history[m] = function (st, ti, u) {
+      try { info.nav.push([t(), m, String(u || '').slice(0, 90), (new Error().stack || '').split('\n').slice(2, 5).map((l) => l.trim().slice(-70)).join(' | ')]); } catch (e) {}
+      return o.apply(this, arguments);
+    };
+  });
+  addEventListener('popstate', () => info.nav.push([t(), 'popstate', location.href.slice(25, 115)]));
+  ['loadstart', 'playing', 'emptied', 'waiting', 'seeking'].forEach((n) => document.addEventListener(n, (e) => info.ev.length < 60 && info.ev.push([t(), n, e.target && Math.round(e.target.currentTime)]), true));
   const fuentes = [];
   const fetchOriginal = window.fetch;
   window.fetch = function (entrada) {
