@@ -131,7 +131,11 @@ def main():
         return
     d = Daemon(m[1], bundle)
     d.conectar()
-    d.c.cmd("Page.navigate", url=INICIO + ("?pn=" + destino if destino else ""))
+    if destino.startswith("reanudar:"):
+        d.modo = "player"
+        d.c.cmd("Page.navigate", url=f"{INICIO}detail/{destino[9:]}?autoplay=1&pn=reanudar")
+    else:
+        d.c.cmd("Page.navigate", url=INICIO + ("?pn=" + destino if destino else ""))
     log(f"lanzada en {m[1]} destino={destino} ({time.time() - t0:.1f}s)")
     fallos = 0
     while True:

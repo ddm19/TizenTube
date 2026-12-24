@@ -8,7 +8,13 @@ body * { visibility: hidden !important; }
 .pn-player, .pn-player * { visibility: visible !important; }
 .pn-player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483646 !important; background: transparent !important; }
 .pn-player video { width: 100% !important; height: 100% !important; object-fit: contain !important; }
-#pn-osd, #pn-osd * { visibility: visible !important; }
+#pn-osd, #pn-osd *, #pn-load, #pn-load * { visibility: visible !important; }
+#pn-load { position: fixed; inset: 0; z-index: 2147483647; background: #00050d; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 48px; transition: opacity .3s; }
+#pn-load .l { font: 800 96px Arial, sans-serif; color: #fff; letter-spacing: -2px; }
+#pn-load .l b { color: #1a98ff; }
+#pn-load .s { width: 56px; height: 56px; border-radius: 50%; border: 5px solid rgba(255,255,255,.15); border-top-color: #1a98ff; animation: pn-g 0.9s linear infinite; }
+#pn-load.off { opacity: 0; }
+@keyframes pn-g { to { transform: rotate(360deg); } }
 #pn-osd { position: fixed; left: 0; right: 0; bottom: 0; padding: 60px 96px 56px; z-index: 2147483647; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: #fff; font: 600 28px Arial, sans-serif; opacity: 0; transition: opacity .25s; }
 #pn-osd.on { opacity: 1; }
 #pn-osd .t { font: 700 34px Arial, sans-serif; margin-bottom: 22px; }
@@ -23,12 +29,38 @@ const fmt = (t: number) => {
   return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(s).padStart(2, '0')}`;
 };
 
+const load = document.createElement('div');
+
+function whenRoot(cb: () => void) {
+  if (document.documentElement) return cb();
+  new MutationObserver((_, o) => {
+    if (document.documentElement) {
+      o.disconnect();
+      cb();
+    }
+  }).observe(document, { childList: true });
+}
+
+export function earlyPlayer(): void {
+  whenRoot(() => {
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    document.documentElement.appendChild(style);
+    load.id = 'pn-load';
+    load.innerHTML = '<div class="l">primen<b>&rsquo;</b>t</div><div class="s"></div>';
+    document.documentElement.appendChild(load);
+  });
+}
+
 export function startPlayer(): void {
-  const style = document.createElement('style');
-  style.textContent = CSS;
-  document.documentElement.appendChild(style);
   let video: HTMLVideoElement | null = null;
   let hideAt = 0;
+  const ready = () => {
+    load.classList.add('off');
+    setTimeout(() => load.remove(), 350);
+  };
+  setTimeout(ready, 60000);
+  document.addEventListener('playing', (e) => (e.target as HTMLVideoElement).videoWidth && ready(), true);
   const osd = document.createElement('div');
   osd.id = 'pn-osd';
   osd.innerHTML = '<div class="t"></div><div class="bar"><div class="fill"></div></div><div class="row"><span class="a"></span><span class="b"></span></div>';
@@ -58,6 +90,7 @@ export function startPlayer(): void {
       (osd.querySelector('.a') as HTMLElement).textContent = fmt(video.currentTime);
       (osd.querySelector('.b') as HTMLElement).textContent = `-${fmt((video.duration || 0) - video.currentTime)}`;
     }
+    if (load.isConnected && video && video.currentTime > 0 && !video.paused) ready();
     if (hideAt && Date.now() > hideAt && video && !video.paused) {
       osd.classList.remove('on');
       hideAt = 0;
@@ -73,7 +106,7 @@ export function startPlayer(): void {
       e.stopImmediatePropagation();
       if (k === 'back' || k === 'stop') {
         daemonMode('ui');
-        setTimeout(() => (history.length > 1 ? history.back() : location.assign('/')), 150);
+        setTimeout(() => location.replace('/'), 150);
         return;
       }
       show();
