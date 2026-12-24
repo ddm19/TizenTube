@@ -62,6 +62,7 @@ class Daemon:
         self.bundle = bundle
         self.c = None
         self.url = ""
+        self.modo = "ui"
 
     def conectar(self):
         self.c = Cdp(self.puerto)
@@ -69,6 +70,8 @@ class Daemon:
         self.c.cmd("Network.setUserAgentOverride", userAgent=UA, platform="Win32")
         self.c.cmd("Page.addScriptToEvaluateOnNewDocument", source=GUARDA)
         self.c.cmd("Page.addScriptToEvaluateOnNewDocument", source=self.bundle)
+        self.c.cmd("Runtime.addBinding", name="pnModo")
+        self.c.cmd("Runtime.enable")
         self.c.cmd("Fetch.enable", patterns=PATRONES)
 
     def pausado(self, ev):
@@ -85,7 +88,7 @@ class Daemon:
                 log(f"anuncios quitados: {quitados}")
             elif "getVideoAds" in url or "/getAds?" in url:
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
-            elif ev.get("resourceType") == "Script" and not ("autoplay=1" in self.url or "atv_plr" in self.url):
+            elif ev.get("resourceType") == "Script" and self.modo != "player" and not ("autoplay=1" in self.url or "atv_plr" in self.url):
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
             else:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
@@ -105,6 +108,8 @@ class Daemon:
                 continue
             if ev.get("method") == "Fetch.requestPaused":
                 self.pausado(ev["params"])
+            elif ev.get("method") == "Runtime.bindingCalled" and ev["params"].get("name") == "pnModo":
+                self.modo = ev["params"].get("payload", "ui")
             elif ev.get("method") == "Page.frameNavigated" and not ev["params"]["frame"].get("parentId"):
                 self.url = ev["params"]["frame"].get("url", "")
 

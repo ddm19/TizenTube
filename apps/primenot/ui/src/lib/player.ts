@@ -1,4 +1,5 @@
 import { keyOf } from './keys';
+import { daemonMode } from './nav';
 
 const CSS = `
 html, body { background: transparent !important; overflow: hidden !important; cursor: none !important; }
@@ -70,7 +71,8 @@ export function startPlayer(): void {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (k === 'back' || k === 'stop') {
-        history.length > 1 ? history.back() : location.assign('/');
+        daemonMode('ui');
+        setTimeout(() => (history.length > 1 ? history.back() : location.assign('/')), 150);
         return;
       }
       show();

@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { startPlayer } from './lib/player';
 import { loadDetail } from './lib/api';
-import { saveStack } from './lib/nav';
+import { daemonMode, goPlayer, saveStack } from './lib/nav';
 
 declare global {
   interface Window {
@@ -18,6 +18,7 @@ function blockPlayReady() {
 }
 
 function mountUi() {
+  daemonMode('ui');
   const style = document.createElement('style');
   style.textContent = 'html,body{background:#00050d!important;overflow:hidden!important} body>*:not(#primenot){visibility:hidden!important}';
   document.head.appendChild(style);
@@ -33,7 +34,7 @@ async function resume(compact: string) {
     const d = await loadDetail(link);
     if (d.playUrl) {
       saveStack([{ name: 'home', path: '/' }, { name: 'detail', link }]);
-      location.replace(d.playUrl);
+      goPlayer(d.playUrl, true);
       return;
     }
   } catch {
