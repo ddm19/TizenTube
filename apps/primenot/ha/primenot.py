@@ -19,6 +19,10 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 INICIO = "https://www.primevideo.com/"
 APP = "PrimeDani1.PrimeWeb"
 GUARDA_VIEJA = "(() => { const r = navigator.requestMediaKeySystemAccess && navigator.requestMediaKeySystemAccess.bind(navigator); if (r) navigator.requestMediaKeySystemAccess = (k, c) => /playready/i.test(k) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : r(k, c); })();"
+TELEMETRIA = ("unagi", "fls-na.amazon", "fls-eu.amazon", "/uedata", "Clickstream", "metric-batch", "/cdp/insights/")
+SOLO_PLAYER = [{"urlPattern": "*", "resourceType": "Image", "requestStage": "Request"},
+               {"urlPattern": "*", "resourceType": "Font", "requestStage": "Request"}] + \
+              [{"urlPattern": f"*{t}*", "requestStage": "Request"} for t in TELEMETRIA]
 PATRONES = [
     {"urlPattern": "*GetVodPlaybackResources*", "requestStage": "Response"},
     {"urlPattern": "*ATVWebPlayerSDK.js*", "requestStage": "Response"},
@@ -74,7 +78,18 @@ class Daemon:
         self.c.cmd("Page.addScriptToEvaluateOnNewDocument", source=self.bundle)
         self.c.cmd("Runtime.addBinding", name="pnModo")
         self.c.cmd("Runtime.enable")
-        self.c.cmd("Fetch.enable", patterns=PATRONES)
+        self.patrones()
+
+    def patrones(self):
+        self.c.cmd("Fetch.enable", patterns=PATRONES + (SOLO_PLAYER if self.modo == "player" else []))
+
+    def poner_modo(self, modo):
+        if modo != self.modo:
+            self.modo = modo
+            try:
+                self.patrones()
+            except Exception as e:
+                log("patrones " + repr(e)[:80])
 
     def pausado(self, ev):
         rid = ev["requestId"]
@@ -95,6 +110,8 @@ class Daemon:
                 log("sdk en caché 1 día")
             elif "responseStatusCode" in ev:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
+            elif self.modo == "player" and (ev.get("resourceType") in ("Image", "Font") or any(t in url for t in TELEMETRIA)):
+                self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
             elif "getVideoAds" in url or "/getAds?" in url:
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
             elif ev.get("resourceType") == "Script" and self.modo != "player" and not ("autoplay=1" in self.url or "atv_plr" in self.url):
@@ -118,7 +135,7 @@ class Daemon:
             if ev.get("method") == "Fetch.requestPaused":
                 self.pausado(ev["params"])
             elif ev.get("method") == "Runtime.bindingCalled" and ev["params"].get("name") == "pnModo":
-                self.modo = ev["params"].get("payload", "ui")
+                self.poner_modo(ev["params"].get("payload", "ui"))
             elif ev.get("method") == "Page.frameNavigated" and not ev["params"]["frame"].get("parentId"):
                 self.url = ev["params"]["frame"].get("url", "")
 
@@ -140,7 +157,7 @@ def main():
     d = Daemon(m[1], bundle)
     d.conectar()
     if destino.startswith("reanudar:"):
-        d.modo = "player"
+        d.poner_modo("player")
         d.c.cmd("Page.navigate", url=f"{INICIO}detail/{destino[9:]}?autoplay=1&pn=reanudar")
     else:
         d.c.cmd("Page.navigate", url=INICIO + ("?pn=" + destino if destino else ""))
