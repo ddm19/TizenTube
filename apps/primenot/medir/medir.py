@@ -144,12 +144,8 @@ def video(pg, t0):
 
 
 def reproducir(pg):
-    en_fila(pg)
-    pg.tecla("ok")
-    pg.hasta("!!document.querySelector('#primenot [class*=pn_lower_]')", 20)
-    time.sleep(2)
     t0 = time.time()
-    pg.tecla("ok")
+    pg.js(SERIE)
     r = video(pg, t0)
     time.sleep(6)
     t0 = time.time()
@@ -250,6 +246,9 @@ def variantes(pg):
     return r
 
 
+SERIE = "window.pnModo('player'); setTimeout(() => location.assign('/detail/0HHCS02324Z5XLVFA2WCWMW36S?autoplay=1'), 60); 1"
+
+
 def crudo(c, metodo, timeout=30, **params):
     n = c.enviar(metodo, **params)
     fin = time.time() + timeout
@@ -296,14 +295,9 @@ def perfil(pr):
 
 def traza(pg):
     r = {}
-    if pg.js("/autoplay=1/.test(location.search)"):
+    if not pg.js("!!document.getElementById('primenot')"):
         pg.tecla("atras")
         pg.hasta("!!document.querySelector('#primenot [class*=pn_lower_], #primenot [class*=pn_track_]')", 30)
-        time.sleep(2)
-    if not pg.js("!!document.querySelector('#primenot [class*=pn_lower_]')"):
-        en_fila(pg)
-        pg.tecla("ok")
-        pg.hasta("!!document.querySelector('#primenot [class*=pn_lower_]')", 20)
         time.sleep(2)
     evs = []
     nav = None
@@ -316,9 +310,10 @@ def traza(pg):
         except Exception as e:
             r["ini"] = repr(e)
             return r
-    pg.tecla("ok")
+    pg.js(SERIE)
     time.sleep(1)
-    r["listo"] = pg.hasta("/autoplay=1/.test(location.search) && !!window.__pnReady", 60)
+    r["listo"] = pg.hasta("!!window.__pnReady", 60)
+    r["mem"] = pg.js("[performance.memory.usedJSHeapSize, performance.memory.totalJSHeapSize].map((x) => Math.round(x / 1048576)).join('/')")
     if not nav:
         x = crudo(pg.c, "Profiler.stop", 60)
         r["perfil"] = perfil(x["result"]["profile"]) if "result" in x else x
