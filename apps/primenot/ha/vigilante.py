@@ -1,5 +1,6 @@
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -35,9 +36,11 @@ def cerrar_prime():
 
 def main():
     if vivo(PID):
-        return
+        if PID.stat().st_mtime >= Path(__file__).stat().st_mtime:
+            return
+        os.kill(int(PID.read_text()), signal.SIGTERM)
     PID.write_text(str(os.getpid()))
-    espera = 1
+    espera = 0.5
     while True:
         try:
             if prime_visible():
@@ -45,7 +48,7 @@ def main():
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 cerrar_prime()
                 time.sleep(20)
-            espera = 1
+            espera = 0.5
         except OSError:
             espera = 5
         time.sleep(espera)

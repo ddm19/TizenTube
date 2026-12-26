@@ -4,6 +4,17 @@
   if (r) navigator.requestMediaKeySystemAccess = (k, c) => /playready/i.test(k) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : r(k, c);
 
   const info = (window.__pnsdk = { origen: 0, duplicados: 0, error: 0 });
+  if (/[?&]autoplay=1/.test(location.search)) {
+    let motor = null;
+    try { motor = localStorage.getItem('pn_sdk'); } catch (e) {}
+    const precargar = () => {
+      const l = document.createElement('link');
+      Object.assign(l, { rel: 'preload', as: 'script', crossOrigin: 'anonymous', href: motor });
+      document.documentElement.appendChild(l);
+    };
+    if (motor && document.documentElement) precargar();
+    else if (motor) new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); precargar(); } }).observe(document, { childList: true });
+  }
   const fuentes = [];
   const fetchOriginal = window.fetch;
   window.fetch = function (entrada) {
@@ -33,6 +44,7 @@
         return nodo;
       }
       const blob = nodo.src;
+      try { localStorage.setItem('pn_sdk', new URL(real, location.href).href); } catch (e) {}
       primero = { talla, hecho: new Promise((res) => (listo = res)) };
       const limite = Error.stackTraceLimit;
       Error.stackTraceLimit = 1;
