@@ -44,19 +44,6 @@ export function saveStack(stack: Screen[]): void {
   }
 }
 
-export function daemonMode(mode: 'ui' | 'player'): void {
-  try {
-    (window as unknown as { pnModo?: (m: string) => void }).pnModo?.(mode);
-  } catch {
-    /* sin daemon */
-  }
-}
-
-export function goPlayer(url: string, replace = false): void {
-  daemonMode('player');
-  setTimeout(() => (replace ? location.replace(url) : location.assign(url)), 60);
-}
-
 export function play(url: string, stack: Screen[]): void {
   if (!url) return;
   saveStack(stack);
@@ -65,5 +52,5 @@ export function play(url: string, stack: Screen[]): void {
   } catch {
     /* sin almacenamiento */
   }
-  goPlayer(url);
+  location.assign(url);
 }

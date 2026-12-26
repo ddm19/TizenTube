@@ -33,8 +33,10 @@
         return nodo;
       }
       const blob = nodo.src;
-      try { window.pnMotor && window.pnMotor(JSON.stringify([new URL(real, location.href).href, talla])); } catch (e) {}
       primero = { talla, hecho: new Promise((res) => (listo = res)) };
+      const limite = Error.stackTraceLimit;
+      Error.stackTraceLimit = 1;
+      primero.hecho.then(() => (Error.stackTraceLimit = limite));
       nodo.addEventListener('load', () => listo());
       window.addEventListener('error', function fallo(e) {
         if (e.target !== nodo) return;

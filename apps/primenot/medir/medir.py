@@ -246,7 +246,7 @@ def variantes(pg):
     return r
 
 
-SERIE = "window.pnModo('player'); setTimeout(() => location.assign('/detail/0HHCS02324Z5XLVFA2WCWMW36S?autoplay=1'), 60); 1"
+SERIE = "setTimeout(() => location.assign('/detail/0HHCS02324Z5XLVFA2WCWMW36S?autoplay=1'), 0); 1"
 
 
 def crudo(c, metodo, timeout=30, **params):
@@ -331,7 +331,22 @@ def traza(pg):
             break
     ts0 = min((e["ts"] for e in evs if e.get("ts")), default=0)
     r["n"] = len(evs)
-    r["largos"] = sorted([[e["name"], round((e["ts"] - ts0) / 1000), round(e.get("dur", 0) / 1000), json.dumps(e.get("args", {}))[:300]] for e in evs if e.get("dur", 0) > 200000], key=lambda x: x[1])[:90]
+    sdk = next((e for e in evs if e["name"] == "EvaluateScript" and "ATVWebPlayerSDK.js" in json.dumps(e.get("args", {}))), None)
+    if sdk:
+        dentro = sorted((e for e in evs if e.get("ph") == "X" and e["tid"] == sdk["tid"] and e["pid"] == sdk["pid"] and sdk["ts"] <= e["ts"] < sdk["ts"] + sdk["dur"]), key=lambda e: (e["ts"], -e["dur"]))
+        pila, suma = [], {}
+        for e in dentro:
+            while pila and pila[-1]["ts"] + pila[-1]["dur"] <= e["ts"]:
+                pila.pop()
+            if pila:
+                q = suma[pila[-1]["name"]]
+                q[1] -= e["dur"]
+            s = suma.setdefault(e["name"], [0, 0])
+            s[0] += 1
+            s[1] += e["dur"]
+            pila.append(e)
+        r["motor"] = {"ini": round((sdk["ts"] - ts0) / 1000), "dur": round(sdk["dur"] / 1000), "propio": [[k, n, round(v / 1000)] for k, (n, v) in sorted(suma.items(), key=lambda x: -x[1][1])[:16]]}
+    r["largos"] = sorted([[e["name"], round((e["ts"] - ts0) / 1000), round(e.get("dur", 0) / 1000), json.dumps(e.get("args", {}))[:160]] for e in evs if e.get("dur", 0) > 250000 and "GC_" not in e["name"]], key=lambda x: x[1])[:70]
     r["compilar"] = [[e["name"], round((e["ts"] - ts0) / 1000), round(e.get("dur", 0) / 1000), json.dumps(e.get("args", {}))[:400]] for e in evs if "ompile" in e["name"] and e.get("dur", 0) > 30000][:30]
     return r
 

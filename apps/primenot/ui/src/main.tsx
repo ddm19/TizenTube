@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { earlyPlayer, startPlayer } from './lib/player';
-import { daemonMode, resetNav, saveStack } from './lib/nav';
+import { resetNav, saveStack } from './lib/nav';
 
 declare global {
   interface Window {
@@ -17,7 +17,6 @@ function blockPlayReady() {
 }
 
 function mountUi() {
-  daemonMode('ui');
   const style = document.createElement('style');
   style.textContent = 'html,body{background:#00050d!important;overflow:hidden!important} body>*:not(#primenot){display:none!important}';
   document.head.appendChild(style);

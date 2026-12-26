@@ -1,12 +1,12 @@
 import { memo, useEffect, useState } from 'react';
-import { sized } from '../lib/image';
+import { covering } from '../lib/image';
 
 interface Props {
   image: string;
   className: string;
 }
 
-const WIDTH = 1500;
+const HEIGHT = 842;
 const SETTLE = 120;
 
 export const Backdrop = memo(function Backdrop({ image, className }: Props) {
@@ -20,7 +20,7 @@ export const Backdrop = memo(function Backdrop({ image, className }: Props) {
       img.src = src;
       return img.decode().then(() => alive && setShown(src));
     };
-    const t = setTimeout(() => show(sized(image, WIDTH)).catch(() => alive && show(image).catch(() => undefined)), SETTLE);
+    const t = setTimeout(() => show(covering(image, HEIGHT)).catch(() => alive && show(image).catch(() => undefined)), SETTLE);
     return () => {
       alive = false;
       clearTimeout(t);

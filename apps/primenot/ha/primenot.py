@@ -18,7 +18,6 @@ BUNDLE = BASE / "primenot.js"
 GUARDA_JS = BASE / "guarda.js"
 LOG = BASE / "primenot.log"
 PUERTO = BASE / "primenot.puerto"
-MOTOR = Path("/tmp/primenot_motor")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 INICIO = "https://www.primevideo.com/"
 APP = "PrimeDani1.PrimeWeb"
@@ -75,7 +74,6 @@ class Daemon:
         self.puerto = puerto
         self.bundle = bundle
         self.c = None
-        self.url = ""
         self.modo = "ui"
 
     def conectar(self, espera=15):
@@ -86,9 +84,6 @@ class Daemon:
         self.c.cmd("Network.setUserAgentOverride", userAgent=UA, platform="Win32")
         self.c.cmd("Page.addScriptToEvaluateOnNewDocument", source=GUARDA_JS.read_text() if GUARDA_JS.exists() else GUARDA_VIEJA)
         self.c.cmd("Page.addScriptToEvaluateOnNewDocument", source=self.bundle)
-        self.c.cmd("Runtime.addBinding", name="pnModo")
-        self.c.cmd("Runtime.addBinding", name="pnMotor")
-        self.c.cmd("Runtime.enable")
         self.patrones()
 
     def patrones(self):
@@ -101,31 +96,6 @@ class Daemon:
                 self.patrones()
             except Exception as e:
                 log("patrones " + repr(e)[:80])
-
-    def motor(self):
-        try:
-            url, talla = json.loads(MOTOR.with_suffix(".json").read_text())
-        except (OSError, ValueError):
-            return
-        datos = MOTOR.with_suffix(".b64")
-        if datos.exists():
-            self.c.cmd("Page.addCompilationCache", url=url, data=datos.read_text())
-        else:
-            self.c.cmd("Page.produceCompilationCache", scripts=[{"url": url}])
-
-    def motor_visto(self, ficha):
-        meta = MOTOR.with_suffix(".json")
-        if meta.exists() and meta.read_text() == ficha:
-            return
-        MOTOR.with_suffix(".b64").unlink(missing_ok=True)
-        meta.write_text(ficha)
-        self.c.cmd("Page.produceCompilationCache", scripts=[{"url": json.loads(ficha)[0]}])
-
-    def motor_compilado(self, datos):
-        tmp = MOTOR.with_suffix(".tmp")
-        tmp.write_text(datos)
-        tmp.replace(MOTOR.with_suffix(".b64"))
-        log(f"motor compilado guardado: {len(datos) * 3 // 4 >> 10} KB")
 
     def pausado(self, ev):
         rid = ev["requestId"]
@@ -141,14 +111,19 @@ class Daemon:
                 log(f"anuncios quitados: {quitados}")
             elif "responseStatusCode" in ev:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
-            elif ev.get("resourceType") == "Document" and re.fullmatch(re.escape(INICIO) + r"(\?pn=inicio)?", url):
+            elif ev.get("resourceType") == "Document" and url in (INICIO, INICIO + "?pn=inicio"):
                 self.c.cmd("Fetch.fulfillRequest", requestId=rid, responseCode=200, body=VACIA,
                            responseHeaders=[{"name": "content-type", "value": "text/html; charset=utf-8"}, {"name": "cache-control", "value": "no-store"}])
+                self.poner_modo("ui")
+            elif ev.get("resourceType") == "Document":
+                self.c.cmd("Fetch.continueRequest", requestId=rid)
+                if "autoplay=1" in url:
+                    self.poner_modo("player")
             elif self.modo == "player" and (ev.get("resourceType") in ("Image", "Font") or any(t in url for t in TELEMETRIA)):
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
             elif "getVideoAds" in url or "/getAds?" in url:
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
-            elif ev.get("resourceType") == "Script" and self.modo != "player" and not ("autoplay=1" in self.url or "atv_plr" in self.url):
+            elif ev.get("resourceType") == "Script" and self.modo != "player":
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
             else:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
@@ -158,21 +133,6 @@ class Daemon:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
             except Exception:
                 pass
-
-    def evento(self, ev):
-        metodo, datos = ev.get("method"), ev.get("params", {})
-        if metodo == "Fetch.requestPaused":
-            self.pausado(datos)
-        elif metodo == "Runtime.bindingCalled" and datos.get("name") == "pnModo":
-            self.poner_modo(datos.get("payload", "ui"))
-        elif metodo == "Runtime.bindingCalled" and datos.get("name") == "pnMotor":
-            self.motor_visto(datos["payload"])
-        elif metodo == "Page.compilationCacheProduced":
-            self.motor_compilado(datos["data"])
-        elif metodo == "Page.frameNavigated" and not datos["frame"].get("parentId"):
-            self.url = datos["frame"].get("url", "")
-            if "autoplay=1" in self.url:
-                self.motor()
 
     def atender(self):
         pulso = time.time() + 600
@@ -184,10 +144,8 @@ class Daemon:
                 ev = self.c.eventos.get(timeout=0.5)
             except queue.Empty:
                 continue
-            try:
-                self.evento(ev)
-            except Exception as e:
-                log(f"{ev.get('method')} {e!r}"[:160])
+            if ev.get("method") == "Fetch.requestPaused":
+                self.pausado(ev["params"])
 
 
 def en_marcha():
