@@ -4,6 +4,27 @@ export type Screen =
   | { name: 'search'; phrase: string };
 
 const KEY = 'pn_stack';
+const PLACES_KEY = 'pn_places';
+
+const places: Record<string, unknown> = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem(PLACES_KEY) || '{}');
+  } catch {
+    return {};
+  }
+})();
+
+export const recall = <T,>(key: string): T | undefined => places[key] as T | undefined;
+
+export const remember = (key: string, place: unknown): void => {
+  places[key] = place;
+};
+
+export function resetNav(): void {
+  sessionStorage.removeItem(KEY);
+  sessionStorage.removeItem(PLACES_KEY);
+  Object.keys(places).forEach((k) => delete places[k]);
+}
 
 export function loadStack(): Screen[] {
   try {
@@ -33,11 +54,16 @@ export function daemonMode(mode: 'ui' | 'player'): void {
 
 export function goPlayer(url: string, replace = false): void {
   daemonMode('player');
-  setTimeout(() => (replace ? location.replace(url) : location.assign(url)), 150);
+  setTimeout(() => (replace ? location.replace(url) : location.assign(url)), 60);
 }
 
 export function play(url: string, stack: Screen[]): void {
   if (!url) return;
   saveStack(stack);
+  try {
+    sessionStorage.setItem(PLACES_KEY, JSON.stringify(places));
+  } catch {
+    /* sin almacenamiento */
+  }
   goPlayer(url);
 }

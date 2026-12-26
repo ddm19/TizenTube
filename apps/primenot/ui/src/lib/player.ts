@@ -108,7 +108,7 @@ export function startPlayer(): void {
       e.stopImmediatePropagation();
       if (k === 'back' || k === 'stop') {
         daemonMode('ui');
-        setTimeout(() => location.replace('/'), 150);
+        setTimeout(() => location.replace('/'), 60);
         return;
       }
       show();

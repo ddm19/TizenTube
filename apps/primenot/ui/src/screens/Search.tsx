@@ -30,7 +30,7 @@ export function Search({ phrase, active, onPhrase, onOpen, onPlay, onBack }: Pro
     }
     const t = setTimeout(() => {
       onPhrase(q);
-      search(q).then((r) => (setRes(r), setCols(r.rows.map(() => 0)))).catch(() => setRes({ hero: [], rows: [] }));
+      search(q).then((r) => (setRes(r), setCols(r.rows.map(() => 0)))).catch(() => setRes({ hero: [], rows: [], profile: '' }));
     }, 600);
     return () => clearTimeout(t);
   }, [q, onPhrase]);
@@ -76,7 +76,7 @@ export function Search({ phrase, active, onPhrase, onOpen, onPlay, onBack }: Pro
         </div>
       </div>
       <div className={s.results} style={{ transform: `translateY(${-Math.max(0, zone) * 313}px)` }}>
-        {rows.map((r, i) => <CardRow key={r.title + i} row={r} focus={zone === i ? cols[i] || 0 : null} />)}
+        {rows.map((r, i) => <CardRow key={r.title + i} row={r} focus={zone === i ? cols[i] || 0 : null} near={Math.abs(Math.max(0, zone) - i) <= 2} />)}
       </div>
     </div>
   );

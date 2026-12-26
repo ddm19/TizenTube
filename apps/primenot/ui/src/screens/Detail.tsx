@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { loadDetail, type Detail as DetailData } from '../lib/api';
+import { memo, useEffect, useState } from 'react';
+import { cachedDetail, loadDetail, type Detail as DetailData, type Episode } from '../lib/api';
 import { clamp, useKeys } from '../lib/keys';
+import { fallbackTo, sized } from '../lib/image';
+import { Backdrop } from '../components/Backdrop';
 import s from './Detail.module.scss';
 
 interface Props {
@@ -11,27 +13,44 @@ interface Props {
   onSeason: (link: string) => void;
 }
 
+const EP_STEP = 484;
+
+const Ep = memo(function Ep({ ep: e, focused, left }: { ep: Episode; focused: boolean; left: number }) {
+  return (
+    <div className={focused ? `${s.ep} ${s.epFocused}` : s.ep} style={{ left }}>
+      <div className={s.thumb}>
+        {e.image && <img src={sized(e.image, 480)} onError={fallbackTo(e.image)} alt="" decoding="async" />}
+        {e.progress > 0 && <div className={s.bar} style={{ width: `${e.progress * 100}%` }} />}
+      </div>
+      <div className={s.epTitle}>{e.number}. {e.title}</div>
+      <div className={s.epMeta}>{e.runtime}</div>
+      {focused && <div className={s.epSyn}>{e.synopsis}</div>}
+    </div>
+  );
+});
+
+const startSeason = (x: DetailData | null) => Math.max(0, x?.seasons.findIndex((z) => z.selected) ?? 0);
+const startEpisode = (x: DetailData | null) => Math.max(0, x?.episodes.findIndex((e) => e.progress > 0 && e.progress < 0.97) ?? 0);
+
 const fromStart = (url: string) => url.replace(/([?&])t=\d+/, '$1t=0');
 
 export function Detail({ link, active, onPlay, onBack, onSeason }: Props) {
-  const [d, setD] = useState<DetailData | null>(null);
+  const [d, setD] = useState<DetailData | null>(() => cachedDetail(link));
   const [error, setError] = useState('');
   const [zone, setZone] = useState(0);
   const [btn, setBtn] = useState(0);
-  const [season, setSeason] = useState(0);
-  const [ep, setEp] = useState(0);
+  const [season, setSeason] = useState(() => startSeason(d));
+  const [ep, setEp] = useState(() => startEpisode(d));
 
   useEffect(() => {
+    if (cachedDetail(link)) return;
     let alive = true;
-    setD(null);
-    setError('');
     loadDetail(link)
       .then((x) => {
         if (!alive) return;
         setD(x);
-        setSeason(Math.max(0, x.seasons.findIndex((z) => z.selected)));
-        const playing = x.episodes.findIndex((e) => e.progress > 0 && e.progress < 0.97);
-        setEp(Math.max(0, playing));
+        setSeason(startSeason(x));
+        setEp(startEpisode(x));
       })
       .catch((e) => alive && setError(String(e)));
     return () => {
@@ -78,9 +97,9 @@ export function Detail({ link, active, onPlay, onBack, onSeason }: Props) {
   const lift = zone === 2 ? -380 : zone === 1 ? -120 : 0;
   return (
     <div className={s.screen}>
-      {d.hero && <div className={s.backdrop} style={{ backgroundImage: `url("${d.hero}")` }} />}
+      {d.hero && <Backdrop className={s.backdrop} image={d.hero} />}
       <div className={s.content} style={{ transform: `translateY(${lift}px)`, opacity: zone === 2 ? 0.35 : 1 }}>
-        {d.logo ? <img className={s.logo} src={d.logo} alt={d.title} /> : <div className={s.title}>{d.title}</div>}
+        {d.logo ? <img className={s.logo} src={sized(d.logo, 640)} onError={fallbackTo(d.logo)} alt={d.title} /> : <div className={s.title}>{d.title}</div>}
         <div className={s.meta}>
           {d.rating && <span className={s.badge}>{d.rating}</span>}
           {d.year && <span>{d.year}</span>}
@@ -102,18 +121,8 @@ export function Detail({ link, active, onPlay, onBack, onSeason }: Props) {
             ))}
           </div>
         )}
-        <div className={s.episodes} style={{ transform: `translateX(${-Math.max(0, ep - 1) * 484}px)` }}>
-          {d.episodes.map((e, i) => (
-            <div key={e.id} className={[s.ep, zone === 2 && ep === i && s.epFocused].filter(Boolean).join(' ')}>
-              <div className={s.thumb}>
-                {e.image && <img src={e.image} alt="" loading="lazy" />}
-                {e.progress > 0 && <div className={s.bar} style={{ width: `${e.progress * 100}%` }} />}
-              </div>
-              <div className={s.epTitle}>{e.number}. {e.title}</div>
-              <div className={s.epMeta}>{e.runtime}</div>
-              {zone === 2 && ep === i && <div className={s.epSyn}>{e.synopsis}</div>}
-            </div>
-          ))}
+        <div className={s.episodes} style={{ transform: `translateX(${-Math.max(0, ep - 1) * EP_STEP}px)` }}>
+          {d.episodes.map((e, i) => (i < ep - 4 || i > ep + 6 ? null : <Ep key={e.id} ep={e} focused={zone === 2 && ep === i} left={i * EP_STEP} />))}
         </div>
       </div>
     </div>

@@ -7,4 +7,4 @@
 .query { flex: 1; }
 .field { font: 700 52px Arial, sans-serif; color: $text; border-bottom: 3px solid $muted; padding-bottom: 12px; min-height: 64px; }
 .hint { font: 400 26px Arial, sans-serif; color: $muted; margin-top: 20px; }
-.results { position: absolute; left: 0; right: 0; top: 520px; transition: transform 0.25s; }
+.results { position: absolute; left: 0; right: 0; top: 520px; transition: transform 0.25s; will-change: transform; }

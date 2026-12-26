@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Logo } from './Logo';
 import s from './TopNav.module.scss';
 
@@ -14,7 +15,7 @@ interface Props {
   profile: string;
 }
 
-export function TopNav({ current, focus, profile }: Props) {
+export const TopNav = memo(function TopNav({ current, focus, profile }: Props) {
   return (
     <div className={s.bar}>
       <Logo />
@@ -33,4 +34,4 @@ export function TopNav({ current, focus, profile }: Props) {
       )}
     </div>
   );
-}
+});

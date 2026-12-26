@@ -20,6 +20,7 @@ export interface Row {
 export interface Home {
   hero: Card[];
   rows: Row[];
+  profile: string;
 }
 
 export interface Episode {
@@ -89,36 +90,70 @@ function toCard(e: Json): Card | null {
   };
 }
 
-function toRows(containers: Json[]): Home {
+function toRows(body: Json | null | undefined): Home {
   const hero: Card[] = [];
   const rows: Row[] = [];
-  for (const c of containers || []) {
+  for (const c of (body?.containers || []) as Json[]) {
     const cards = (c.entities || []).map(toCard).filter(Boolean) as Card[];
     if (!cards.length) continue;
     if (/Hero/i.test(str(c.containerType))) hero.push(...cards);
     else rows.push({ title: str(c.title) || str(c.text) || '', cards });
   }
-  return { hero, rows };
+  return { hero, rows, profile: str(body?.sitewide?.['sitewide-navigation-bar']?.profiles?.activeProfile?.name) };
+}
+
+const homes = new Map<string, { at: number; data: Home }>();
+const HOME_KEY = 'pn_home';
+const HOME_MAX_AGE = 24 * 3600 * 1000;
+const FRESH = 5 * 60 * 1000;
+
+export function cachedHome(path: string): { data: Home; fresh: boolean } | null {
+  const hit = homes.get(path);
+  if (hit) return { data: hit.data, fresh: Date.now() - hit.at < FRESH };
+  if (path !== '/') return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(HOME_KEY) || 'null');
+    if (saved?.data?.rows?.length && Date.now() - saved.at < HOME_MAX_AGE) return { data: saved.data, fresh: false };
+  } catch {
+    localStorage.removeItem(HOME_KEY);
+  }
+  return null;
+}
+
+function hydratedBody(): Json | null {
+  const el = document.getElementById('dv-web-page-hydration-data');
+  if (!el?.textContent) return null;
+  try {
+    return JSON.parse(el.textContent)?.init?.preparations?.body || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function loadHome(path = '/'): Promise<Home> {
-  const el = document.getElementById('dv-web-page-hydration-data');
-  if (el && path === '/' && el.textContent) {
-    try {
-      const data = JSON.parse(el.textContent);
-      const containers = data?.init?.preparations?.body?.containers;
-      if (containers?.length) return toRows(containers);
-    } catch {
-      /* fallback a la petición */
+  let body = path === '/' ? hydratedBody() : null;
+  if (!body?.containers?.length) {
+    const j = await fetchJson(path);
+    body = j.body?.containers ? j.body : j.page;
+  }
+  const data = toRows(body);
+  if (data.rows.length) {
+    const entry = { at: Date.now(), data };
+    homes.set(path, entry);
+    if (path === '/') {
+      try {
+        localStorage.setItem(HOME_KEY, JSON.stringify(entry));
+      } catch {
+        /* sin almacenamiento */
+      }
     }
   }
-  const j = await fetchJson(path);
-  return toRows(j.body?.containers || j.page?.containers || []);
+  return data;
 }
 
 export async function search(phrase: string): Promise<Home> {
   const j = await fetchJson(`/search/ref=atv_nb_sug?phrase=${encodeURIComponent(phrase)}`);
-  return toRows(j.body?.containers || []);
+  return toRows(j.body);
 }
 
 function playbackOf(action: Json | undefined): Json {
@@ -126,6 +161,10 @@ function playbackOf(action: Json | undefined): Json {
   const play = list.find((a) => a.actionType === 'PLAY' && !a.payload?.playback?.isTrailer) || list[0];
   return play?.payload?.playback || {};
 }
+
+const details = new Map<string, Detail>();
+
+export const cachedDetail = (link: string): Detail | null => details.get(link) || null;
 
 export async function loadDetail(link: string): Promise<Detail> {
   const j = await fetchJson(link);
@@ -161,7 +200,7 @@ export async function loadDetail(link: string): Promise<Detail> {
     link: str(s.seasonLink),
     selected: !!s.isSelected || Number(s.sequenceNumber) === Number(head.seasonNumber),
   }));
-  return {
+  const detail: Detail = {
     id,
     title: str(head.parentTitle) || str(head.title),
     synopsis: str(head.synopsis),
@@ -177,9 +216,6 @@ export async function loadDetail(link: string): Promise<Detail> {
     seasons,
     episodes,
   };
-}
-
-export function activeProfile(): string {
-  const el = document.querySelector('[data-testid^="active-profile-"]') as HTMLElement | null;
-  return el ? el.dataset.testid!.replace('active-profile-', '') : '';
+  details.set(link, detail);
+  return detail;
 }
