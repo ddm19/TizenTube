@@ -14,8 +14,7 @@ URL = "http://192.168.1.128:8001/api/v2/applications/3201910019365"
 
 def vivo(fichero):
     try:
-        os.kill(int(fichero.read_text()), 0)
-        return True
+        return b"vigilante.py" in Path(f"/proc/{int(fichero.read_text())}/cmdline").read_bytes()
     except (OSError, ValueError):
         return False
 
