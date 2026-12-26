@@ -84,19 +84,8 @@ def en_fila(pg):
 def portada(boton):
     r = {}
     n = len(open(LOG).read())
-    print("ESPERANDO", flush=True)
-    t0 = None
-    if boton:
-        fin = time.time() + 120
-        while time.time() < fin and t0 is None:
-            try:
-                d = json.load(urllib.request.urlopen(OFICIAL, timeout=2))
-                if d.get("visible"):
-                    t0 = time.time()
-            except OSError:
-                pass
-            time.sleep(0.05)
-        r["oficial_visible"] = bool(t0)
+    urllib.request.urlopen(urllib.request.Request(OFICIAL, method="POST"), timeout=5).read()
+    t0 = time.time()
     pg = None
     fin = time.time() + 120
     while time.time() < fin:
@@ -125,19 +114,7 @@ def portada(boton):
 
 
 def teclas(pg):
-    r = {}
-    for nombre, lista in (("abajo", ["abajo"] * 5), ("der", ["der"] * 8), ("izq", ["izq"] * 4), ("arriba", ["arriba"] * 4)):
-        foto, ev = [], []
-        for k in lista:
-            pg.js("window.__m.eventos.length = 0; window.__f = window.__m.fotogramas(450); 1")
-            pg.tecla(k)
-            f = pg.js("window.__f", espera=True) or []
-            time.sleep(0.15)
-            e = pg.js("JSON.stringify(window.__m.eventos)")
-            foto.append([len(f), max(f or [0])])
-            ev.append((json.loads(e or "[]") or [None])[0])
-        r[nombre] = {"foco_ms": [x[3] if x else "<16" for x in ev], "detalle": ev, "fotogramas_450ms_y_peor": foto}
-    return r
+    return {k + str(v): [pulsar(pg, k) for _ in range(n)] for v, (k, n) in enumerate((("abajo", 4), ("der", 6), ("izq", 3), ("arriba", 3)))}
 
 
 def ficha(pg):
