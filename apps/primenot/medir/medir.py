@@ -201,6 +201,78 @@ def alexa():
     return {"error": "sin lanzamiento"}, None
 
 
+REDUCIR = r"""(async () => {
+  const src = [...document.querySelectorAll('#primenot img')].map((i) => i.src).find((s) => /_CLs/.test(s)) || document.querySelector('#primenot img').src;
+  const simple = src.replace(/\._.*_\./, '._UR480,270_.');
+  const ops = { fin_UR: src.replace(/_\.(\w+)$/, '_UR480,270_.$1'), fin_SX: src.replace(/_\.(\w+)$/, '_SX480_.$1'), fin_SX_QL: src.replace(/_\.(\w+)$/, '_SX480_QL80_.$1'), antes_kv: src.replace(/_kv/, '_SX480_kv'), webp: src.replace(/_\.(\w+)$/, '_SX480_FMwebp_.$1'), simple };
+  const r = {};
+  for (const [k, u] of Object.entries({ original: src, ...ops })) {
+    r[k] = await new Promise((ok) => { const i = new Image(); const t = performance.now(); i.onload = async () => { const c = Math.round(performance.now() - t); await i.decode().catch(() => 0); const e = performance.getEntriesByName(u)[0]; ok([i.naturalWidth, i.naturalHeight, c, Math.round(performance.now() - t), e && e.encodedBodySize]); }; i.onerror = () => ok('error'); i.src = u; });
+  }
+  r.src = src;
+  return JSON.stringify(r);
+})()"""
+
+
+def pulsar(pg, k):
+    pg.js("window.__m.eventos.length = 0; window.__f = window.__m.fotogramas(900); 1")
+    pg.tecla(k)
+    f = pg.js("window.__f", espera=True) or []
+    ms = 0
+    fin = time.time() + 6
+    while time.time() < fin:
+        e = json.loads(pg.js("JSON.stringify(window.__m.eventos)") or "[]")
+        if e:
+            ms = e[0][3]
+            break
+        time.sleep(0.1)
+        if len(f) > 40:
+            break
+    time.sleep(0.4)
+    return [ms, len(f), max(f or [0])]
+
+
+def css(pg, regla):
+    pg.js("(() => { const s = document.createElement('style'); s.className = 'pn-prueba'; s.textContent = %s; document.head.appendChild(s); })()" % json.dumps(regla))
+    time.sleep(1.5)
+
+
+def recorrido(pg):
+    return {k: [pulsar(pg, k) for _ in range(n)] for k, n in (("der", 3), ("abajo", 2), ("izq", 2), ("arriba", 2))}
+
+
+def variantes(pg):
+    r = {}
+    if pg.js("!!document.querySelector('#primenot [class*=pn_lower_]')"):
+        pg.tecla("atras")
+        time.sleep(4)
+    en_fila(pg)
+    r["reducir"] = json.loads(pg.js(REDUCIR, espera=True) or "{}")
+    r["0_base"] = recorrido(pg)
+    css(pg, "body > *:not(#primenot) { display: none !important; }")
+    r["1_sin_web_amazon"] = recorrido(pg)
+    css(pg, "[class*=pn_backdrop_] { transition: none !important; }")
+    r["2_sin_fundido_fondo"] = recorrido(pg)
+    op = next((k for k in ("fin_SX", "fin_UR", "antes_kv") if isinstance(r["reducir"].get(k), list) and r["reducir"][k][0] <= 500), None)
+    r["operacion"] = op
+    if op:
+        cambio = {"fin_SX": "s.replace(/_\\.(\\w+)$/, '_SX480_.$1')", "fin_UR": "s.replace(/_\\.(\\w+)$/, '_UR480,270_.$1')", "antes_kv": "s.replace(/_kv/, '_SX480_kv')"}[op]
+        pg.js("(() => { const f = (s) => %s; const p = () => document.querySelectorAll('#primenot [class*=pn_card_] img').forEach((i) => { if (!i.dataset.p) { i.dataset.p = 1; i.src = f(i.src); } }); p(); window.__p = setInterval(p, 200); })()" % cambio)
+        time.sleep(4)
+        r["3_caratulas_480"] = recorrido(pg)
+    css(pg, "[class*=pn_dim_] { opacity: 1 !important; } [class*=pn_card_] { transition: none !important; box-shadow: none !important; }")
+    r["4_sin_opacidad_ni_sombra"] = recorrido(pg)
+    pg.js("(() => { const p = () => { const r = [...document.querySelectorAll('#primenot [class*=pn_row_]')]; r.forEach((x) => { const b = x.getBoundingClientRect(); x.style.visibility = b.bottom < -400 || b.top > innerHeight + 400 ? 'hidden' : ''; [...x.querySelectorAll('[class*=pn_card_]')].forEach((c) => { const q = c.getBoundingClientRect(); c.style.display = ''; c.style.visibility = q.right < -500 || q.left > innerWidth + 500 ? 'hidden' : ''; }); }); }; p(); window.__q = setInterval(p, 300); })()")
+    time.sleep(2)
+    r["5_solo_visibles"] = recorrido(pg)
+    css(pg, "[class*=pn_backdrop_] { display: none !important; }")
+    r["6_sin_fondo"] = recorrido(pg)
+    css(pg, "[class*=pn_rows_], [class*=pn_track_] { transition: none !important; }")
+    r["7_sin_animacion"] = recorrido(pg)
+    pg.js("clearInterval(window.__p); clearInterval(window.__q); document.querySelectorAll('.pn-prueba').forEach((e) => e.remove()); 1")
+    return r
+
+
 def main():
     que = sys.argv[1]
     r = {"cuando": time.strftime("%H:%M:%S")}
@@ -215,6 +287,9 @@ def main():
                 r["metricas"] = {k: round(v, 2) for k, v in pg.metricas().items() if re.search("Duration|Nodes|JSHeapUsed", k)}
         elif que == "alexa":
             r["alexa"], pg = alexa()
+        elif que == "variantes":
+            pg = Pagina(puerto_log()[0])
+            r["variantes"] = variantes(pg)
         elif que == "js":
             pg = Pagina(puerto_log()[0])
             r["js"] = pg.js(open(sys.argv[2]).read(), espera=True)
