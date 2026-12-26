@@ -23,13 +23,13 @@ class Ws:
         self.n = 0
 
     def _leer(self, k):
-        d = b""
+        d = bytearray()
         while len(d) < k:
-            p = self.s.recv(k - len(d))
+            p = self.s.recv(min(k - len(d), 1 << 18))
             if not p:
                 raise OSError("cerrado")
             d += p
-        return d
+        return bytes(d)
 
     def _trama(self):
         datos = b""
@@ -62,8 +62,8 @@ class Ws:
                 return m.get("result", {})
 
 
-def _pagina(puerto):
-    fin = time.time() + 15
+def _pagina(puerto, espera=15):
+    fin = time.time() + espera
     while time.time() < fin:
         try:
             for t in json.load(urllib.request.urlopen(f"http://{TV}:{puerto}/json", timeout=3)):
@@ -71,7 +71,7 @@ def _pagina(puerto):
                     return t["webSocketDebuggerUrl"]
         except OSError:
             pass
-        time.sleep(1)
+        time.sleep(0.1)
     raise OSError("sin página de depuración")
 
 

@@ -41,9 +41,9 @@ def main():
     while True:
         try:
             if prime_visible():
-                cerrar_prime()
                 subprocess.Popen([sys.executable, str(BASE / "primenot.py"), ""], cwd=str(BASE), start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                cerrar_prime()
                 time.sleep(20)
             espera = 1
         except OSError:
