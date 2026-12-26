@@ -250,32 +250,91 @@ def variantes(pg):
     return r
 
 
+def crudo(c, metodo, timeout=30, **params):
+    n = c.enviar(metodo, **params)
+    fin = time.time() + timeout
+    with c.cv:
+        while n not in c.respuestas:
+            if time.time() > fin:
+                return {"error": "timeout"}
+            c.cv.wait(0.5)
+        return c.respuestas.pop(n)
+
+
+class Navegador(Cdp):
+    def __init__(self, puerto):
+        import prime_web as p
+        url = json.load(urllib.request.urlopen(f"http://{TV}:{puerto}/json/version", timeout=3))["webSocketDebuggerUrl"]
+        viejo, p._pagina = p._pagina, lambda *a: url
+        try:
+            super().__init__(puerto)
+        finally:
+            p._pagina = viejo
+
+
+def perfil(pr):
+    nodos = {n["id"]: n for n in pr["nodes"]}
+    padre = {h: n["id"] for n in pr["nodes"] for h in n.get("children", [])}
+    propio, ventana = {}, {}
+    t = pr["startTime"]
+    for s, d in zip(pr["samples"], pr["timeDeltas"]):
+        t += d
+        f = nodos[s]["callFrame"]
+        clave = f"{f['functionName'] or 'anon'}@{f['url'].split('?')[0][-32:]}:{f['lineNumber']}:{f['columnNumber']}"
+        propio[clave] = propio.get(clave, 0) + d
+        seg = int((t - pr["startTime"]) / 1e6)
+        raiz = s
+        while padre.get(raiz) and nodos[padre[raiz]]["callFrame"]["functionName"] != "(root)":
+            raiz = padre[raiz]
+        g = nodos[raiz]["callFrame"]
+        k = f"{g['functionName'] or 'anon'}@{g['url'].split('?')[0][-24:]}"
+        ventana.setdefault(seg, {})
+        ventana[seg][k] = ventana[seg].get(k, 0) + d
+    return {"propio": [[k, round(v / 1000)] for k, v in sorted(propio.items(), key=lambda x: -x[1])[:45]],
+            "segundos": {s: [[k, round(v / 1000)] for k, v in sorted(d.items(), key=lambda x: -x[1])[:3]] for s, d in ventana.items()}}
+
+
 def traza(pg):
-    en_fila(pg)
+    r = {}
     if not pg.js("!!document.querySelector('#primenot [class*=pn_lower_]')"):
+        en_fila(pg)
         pg.tecla("ok")
         pg.hasta("!!document.querySelector('#primenot [class*=pn_lower_]')", 20)
         time.sleep(2)
-    cats = "devtools.timeline,v8,disabled-by-default-v8.compile,disabled-by-default-v8.cpu_profiler,blink.user_timing"
-    pg.c.cmd("Tracing.start", traceConfig={"includedCategories": cats.split(",") + ["loading"], "recordMode": "recordAsMuchAsPossible"}, transferMode="ReportEvents")
-    pg.tecla("ok")
-    pg.hasta("/autoplay=1/.test(location.search) && !!window.__pnReady", 90)
-    pg.c.cmd("Tracing.end")
     evs = []
+    nav = None
+    if "perfil" in sys.argv:
+        r["ini"] = [crudo(pg.c, "Profiler.enable"), crudo(pg.c, "Profiler.setSamplingInterval", interval=4000), crudo(pg.c, "Profiler.start")]
+    else:
+        try:
+            nav = Navegador(puerto_log()[0])
+            r["ini"] = crudo(nav, "Tracing.start", traceConfig={"includedCategories": ["devtools.timeline", "v8", "disabled-by-default-v8.compile"], "recordMode": "recordUntilFull"}, transferMode="ReportEvents")
+        except Exception as e:
+            r["ini"] = repr(e)
+            return r
+    pg.tecla("ok")
+    time.sleep(1)
+    r["listo"] = pg.hasta("/autoplay=1/.test(location.search) && !!window.__pnReady", 60)
+    if not nav:
+        x = crudo(pg.c, "Profiler.stop", 60)
+        r["perfil"] = perfil(x["result"]["profile"]) if "result" in x else x
+        return r
+    r["fin"] = crudo(nav, "Tracing.end")
     fin = time.time() + 60
     while time.time() < fin:
         try:
-            e = pg.c.eventos.get(timeout=5)
+            e = nav.eventos.get(timeout=5)
         except Exception:
             continue
         if e.get("method") == "Tracing.dataCollected":
             evs += e["params"]["value"]
         elif e.get("method") == "Tracing.tracingComplete":
             break
-    with open("/tmp/traza.json", "w") as f:
-        json.dump(evs, f)
     ts0 = min((e["ts"] for e in evs if e.get("ts")), default=0)
-    return {"n": len(evs), "largos": sorted([[e["name"], round((e["ts"] - ts0) / 1000), round(e.get("dur", 0) / 1000), json.dumps(e.get("args", {}))[:260]] for e in evs if e.get("dur", 0) > 150000], key=lambda x: x[1])[:120]}
+    r["n"] = len(evs)
+    r["largos"] = sorted([[e["name"], round((e["ts"] - ts0) / 1000), round(e.get("dur", 0) / 1000), json.dumps(e.get("args", {}))[:300]] for e in evs if e.get("dur", 0) > 200000], key=lambda x: x[1])[:90]
+    r["compilar"] = [[e["name"], round((e["ts"] - ts0) / 1000), round(e.get("dur", 0) / 1000), json.dumps(e.get("args", {}))[:400]] for e in evs if "ompile" in e["name"] and e.get("dur", 0) > 30000][:30]
+    return r
 
 
 def main():
