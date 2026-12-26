@@ -250,6 +250,34 @@ def variantes(pg):
     return r
 
 
+def traza(pg):
+    en_fila(pg)
+    if not pg.js("!!document.querySelector('#primenot [class*=pn_lower_]')"):
+        pg.tecla("ok")
+        pg.hasta("!!document.querySelector('#primenot [class*=pn_lower_]')", 20)
+        time.sleep(2)
+    cats = "devtools.timeline,v8,disabled-by-default-v8.compile,disabled-by-default-v8.cpu_profiler,blink.user_timing"
+    pg.c.cmd("Tracing.start", traceConfig={"includedCategories": cats.split(",") + ["loading"], "recordMode": "recordAsMuchAsPossible"}, transferMode="ReportEvents")
+    pg.tecla("ok")
+    pg.hasta("/autoplay=1/.test(location.search) && !!window.__pnReady", 90)
+    pg.c.cmd("Tracing.end")
+    evs = []
+    fin = time.time() + 60
+    while time.time() < fin:
+        try:
+            e = pg.c.eventos.get(timeout=5)
+        except Exception:
+            continue
+        if e.get("method") == "Tracing.dataCollected":
+            evs += e["params"]["value"]
+        elif e.get("method") == "Tracing.tracingComplete":
+            break
+    with open("/tmp/traza.json", "w") as f:
+        json.dump(evs, f)
+    ts0 = min((e["ts"] for e in evs if e.get("ts")), default=0)
+    return {"n": len(evs), "largos": sorted([[e["name"], round((e["ts"] - ts0) / 1000), round(e.get("dur", 0) / 1000), json.dumps(e.get("args", {}))[:260]] for e in evs if e.get("dur", 0) > 150000], key=lambda x: x[1])[:120]}
+
+
 def main():
     que = sys.argv[1]
     r = {"cuando": time.strftime("%H:%M:%S")}
@@ -267,6 +295,9 @@ def main():
         elif que == "variantes":
             pg = Pagina(puerto_log()[0])
             r["variantes"] = variantes(pg)
+        elif que == "traza":
+            pg = Pagina(puerto_log()[0])
+            r["traza"] = traza(pg)
         elif que == "js":
             pg = Pagina(puerto_log()[0])
             r["js"] = pg.js(open(sys.argv[2]).read(), espera=True)
