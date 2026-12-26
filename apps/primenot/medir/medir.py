@@ -296,6 +296,10 @@ def perfil(pr):
 
 def traza(pg):
     r = {}
+    if pg.js("/autoplay=1/.test(location.search)"):
+        pg.tecla("atras")
+        pg.hasta("!!document.querySelector('#primenot [class*=pn_lower_], #primenot [class*=pn_track_]')", 30)
+        time.sleep(2)
     if not pg.js("!!document.querySelector('#primenot [class*=pn_lower_]')"):
         en_fila(pg)
         pg.tecla("ok")
