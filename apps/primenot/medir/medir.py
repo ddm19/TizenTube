@@ -351,6 +351,52 @@ def traza(pg):
     return r
 
 
+def foto(pg, fotos, nombre):
+    x = crudo(pg.c, "Page.captureScreenshot", 20, format="jpeg", quality=55, clip={"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 0.5})
+    fotos[nombre] = x.get("result", {}).get("data") or str(x)[:200]
+
+
+def comprobar(pg):
+    fotos, r = {}, {}
+    contar = "JSON.stringify([document.querySelectorAll('#primenot [class*=pn_layer_] [class*=pn_track_]').length, document.querySelectorAll('#primenot [class*=pn_layer_] img').length, [...document.querySelectorAll('#primenot img')].filter((i) => i.complete && !i.naturalWidth).length, (document.querySelector('#primenot [class*=pn_hint_], #primenot [class*=pn_loading_]') || {}).textContent])"
+
+    def pulsa(*ks):
+        for k in ks:
+            pg.tecla(k)
+            time.sleep(0.6)
+    time.sleep(1)
+    foto(pg, fotos, "portada")
+    pulsa("abajo", "abajo", "der", "der")
+    time.sleep(1.5)
+    foto(pg, fotos, "fila")
+    pulsa("ok")
+    time.sleep(3)
+    foto(pg, fotos, "ficha")
+    pulsa("abajo", "abajo", "der")
+    time.sleep(1.5)
+    foto(pg, fotos, "episodios")
+    pulsa("atras")
+    time.sleep(1)
+    foto(pg, fotos, "volver")
+    pulsa("atras", "atras", "izq", "ok")
+    pulsa("ok", "ok")
+    time.sleep(5)
+    r["buscar"] = pg.js(contar)
+    foto(pg, fotos, "buscar")
+    pulsa("atras", "atras", "atras")
+    pulsa("der", "der", "ok")
+    time.sleep(6)
+    r["peliculas"] = pg.js(contar)
+    foto(pg, fotos, "peliculas")
+    pulsa("atras", "der", "ok")
+    time.sleep(6)
+    r["series"] = pg.js(contar)
+    foto(pg, fotos, "series")
+    with open("/tmp/fotos.json", "w") as f:
+        json.dump(fotos, f)
+    return r
+
+
 def main():
     que = sys.argv[1]
     r = {"cuando": time.strftime("%H:%M:%S")}
@@ -371,6 +417,9 @@ def main():
         elif que == "traza":
             pg = Pagina(puerto_log()[0])
             r["traza"] = traza(pg)
+        elif que == "comprobar":
+            pg = Pagina(puerto_log()[0])
+            r["comprobar"] = comprobar(pg)
         elif que == "js":
             pg = Pagina(puerto_log()[0])
             r["js"] = pg.js(open(sys.argv[2]).read(), espera=True)
