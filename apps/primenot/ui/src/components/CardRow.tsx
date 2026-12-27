@@ -7,6 +7,7 @@ interface Props {
   row: { title: string; cards: Card[] };
   focus: number | null;
   near?: boolean;
+  past?: boolean;
 }
 
 const STEP = 424;
@@ -22,12 +23,12 @@ const Item = memo(function Item({ card: c, focused, left }: { card: Card; focuse
   );
 });
 
-export const CardRow = memo(function CardRow({ row, focus, near = true }: Props) {
+export const CardRow = memo(function CardRow({ row, focus, near = true, past = false }: Props) {
   const reach = useRef(AHEAD);
   reach.current = Math.max(reach.current, (focus ?? 0) + AHEAD);
   const shift = focus === null ? 0 : Math.max(0, focus - 1) * STEP;
   return (
-    <div className={focus === null ? `${s.row} ${s.dim}` : s.row}>
+    <div className={[s.row, focus === null && s.dim, past && s.past].filter(Boolean).join(' ')}>
       {row.title && <div className={s.title}>{row.title}</div>}
       <div className={s.track} style={{ transform: `translateX(${-shift}px)` }}>
         {near && row.cards.slice(0, reach.current).map((c, i) => <Item key={c.id + i} card={c} focused={focus === i} left={i * STEP} />)}

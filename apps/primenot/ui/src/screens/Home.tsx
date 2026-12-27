@@ -187,7 +187,7 @@ export function Home({ path, phrase, active, onNav, onOpen, onPlay, onBack, head
         </div>
       )}
       <div className={s.rows} style={{ transform: `translateY(${-Math.max(0, zone) * ROW_H}px)` }}>
-        {data.rows.map((r, i) => <CardRow key={r.title + i} row={r} focus={zone === i ? cols[i] || 0 : null} near={Math.abs(Math.max(0, zone) - i) <= 2} />)}
+        {data.rows.map((r, i) => <CardRow key={r.title + i} row={r} focus={zone === i ? cols[i] || 0 : null} near={Math.abs(Math.max(0, zone) - i) <= 2} past={i < zone} />)}
       </div>
     </div>
   );

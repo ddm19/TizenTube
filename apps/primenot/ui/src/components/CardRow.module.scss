@@ -7,6 +7,7 @@
 .focused { transform: scale(1.08); box-shadow: 0 0 0 5px $focus, 0 12px 40px rgba(0, 0, 0, 0.7); z-index: 2; }
 .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 16px 14px; font: 600 24px Arial, sans-serif; color: $text; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); }
 .progress { position: absolute; left: 0; bottom: 0; height: 6px; background: $accent; }
+.past { visibility: hidden; }
 .dim .title, .dim .card img, .dim .label, .dim .progress { opacity: 0.55; }
 .dim .card { background: none; }
 .dim .blank { background: rgba($surface, 0.55); }
