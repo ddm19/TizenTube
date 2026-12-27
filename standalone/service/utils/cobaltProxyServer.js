@@ -11,6 +11,7 @@ const url = require('url');
 const zlib = require('zlib');
 const estado = require('./estado.js');
 const filtro = require('./filtro.js');
+const enlace = require('./enlace.js');
 const userScript = require('../userScript.json').codigo;
 
 const proxyPort = 8101;
@@ -32,14 +33,6 @@ function descomprimir(cuerpo, tipo, cb) {
     if (tipo === 'deflate') return zlib.inflate(cuerpo, cb);
     if (tipo && tipo !== 'identity') return cb(new Error('compresión ' + tipo));
     cb(null, cuerpo);
-}
-
-function anotarPantalla(ruta, texto) {
-    if (ruta.indexOf('/api/lounge/pairing/generate_screen_id') === 0 && /^[\w-]{10,}$/.test(texto.trim())) {
-        estado.pantalla = texto.trim();
-    }
-    const lote = /"screenId"\s*:\s*"([\w-]{10,})"/.exec(texto);
-    if (ruta.indexOf('/api/lounge/pairing/get_lounge_token_batch') === 0 && lote) estado.pantalla = lote[1];
 }
 
 function propia(direccion) {
@@ -205,7 +198,7 @@ function startServer() {
                                     const texto = plano.toString('utf8');
 
                                     if (esEmparejar) {
-                                        anotarPantalla(ruta, texto);
+                                        enlace.respuesta(ruta, texto);
                                         return enviar(plano);
                                     }
 
@@ -261,12 +254,16 @@ function startServer() {
                         return response.end(cuerpo);
                     }
 
-                    if (!esPlayer || request.method !== 'POST') return pedir();
+                    if (!(esPlayer || esEmparejar) || request.method !== 'POST') return pedir();
 
                     leer(request, original => {
                         descomprimir(original, request.headers['content-encoding'], (error, plano) => {
                             if (error) {
                                 fallo(error);
+                                return pedir(original, true);
+                            }
+                            if (esEmparejar) {
+                                enlace.peticion(ruta, plano.toString('utf8'));
                                 return pedir(original, true);
                             }
                             try {

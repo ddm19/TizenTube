@@ -13,6 +13,8 @@ module.exports = {
     sospechosos: {},
     otros: {},
     pantalla: '',
+    conClave: false,
+    camposCast: {},
     enlaces: 0,
     ultimoEnlace: 0
 };
