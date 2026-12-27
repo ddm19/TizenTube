@@ -5,6 +5,7 @@ module.exports = {
     filtro: false,
     paginas: 0,
     ultimaPagina: 0,
+    ultimaConexion: 0,
     respuestas: 0,
     anuncios: 0,
     bloqueadas: 0,

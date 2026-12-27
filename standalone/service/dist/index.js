@@ -108493,6 +108493,7 @@ var enlace = __nccwpck_require__(5952);
 var userScript = (__nccwpck_require__(5865)/* .codigo */ .G);
 var proxyPort = 8101;
 var HOSTS = ['www.youtube.com', 'youtube.com'];
+var PUBLICIDAD = /(^|\.)(doubleclick\.net|googlesyndication\.com|googleadservices\.com)$/;
 function fallo(e) {
   estado.errores++;
   estado.ultimoError = String(e && e.message || e).slice(0, 160);
@@ -108677,8 +108678,13 @@ function startServer() {
               });
             });
           });
+          var cerrada = false;
+          response.on('close', function () {
+            cerrada = true;
+            targetRequest.destroy();
+          });
           targetRequest.on('error', function (error) {
-            fallo(error);
+            if (!cerrada) fallo(error);
             response.destroy();
           });
           if (cuerpoNuevo) targetRequest.end(cuerpoNuevo);else request.pipe(targetRequest);
@@ -108743,6 +108749,11 @@ function startServer() {
     var hostname = reqUrl[0];
     var port = reqUrl[1] || 443;
     if (!propia(clientSocket.remoteAddress)) return clientSocket.destroy();
+    estado.ultimaConexion = Date.now();
+    if (PUBLICIDAD.test(hostname)) {
+      estado.bloqueadas++;
+      return clientSocket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+    }
     if (HOSTS.indexOf(hostname) < 0) {
       estado.otros[hostname] = (estado.otros[hostname] || 0) + 1;
       return tunnel(hostname, Number(port), clientSocket, initialData);
@@ -108988,6 +108999,7 @@ module.exports = {
   filtro: false,
   paginas: 0,
   ultimaPagina: 0,
+  ultimaConexion: 0,
   respuestas: 0,
   anuncios: 0,
   bloqueadas: 0,

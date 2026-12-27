@@ -16,6 +16,7 @@ const userScript = require('../userScript.json').codigo;
 
 const proxyPort = 8101;
 const HOSTS = ['www.youtube.com', 'youtube.com'];
+const PUBLICIDAD = /(^|\.)(doubleclick\.net|googlesyndication\.com|googleadservices\.com)$/;
 
 function fallo(e) {
     estado.errores++;
@@ -236,8 +237,14 @@ function startServer() {
                             });
                         });
 
+                        let cerrada = false;
+                        response.on('close', () => {
+                            cerrada = true;
+                            targetRequest.destroy();
+                        });
+
                         targetRequest.on('error', error => {
-                            fallo(error);
+                            if (!cerrada) fallo(error);
                             response.destroy();
                         });
 
@@ -319,6 +326,13 @@ function startServer() {
         const port = reqUrl[1] || 443;
 
         if (!propia(clientSocket.remoteAddress)) return clientSocket.destroy();
+
+        estado.ultimaConexion = Date.now();
+
+        if (PUBLICIDAD.test(hostname)) {
+            estado.bloqueadas++;
+            return clientSocket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+        }
 
         if (HOSTS.indexOf(hostname) < 0) {
             estado.otros[hostname] = (estado.otros[hostname] || 0) + 1;

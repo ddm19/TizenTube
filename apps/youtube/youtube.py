@@ -111,9 +111,15 @@ def lanzar():
     sdb.orden(f"0 was_execute {TIZENTUBE}")
 
 
-def abrir():
+def filtrado(segundos):
+    s = servicio()
+    return bool(s) and s["ahora"] - s["ultimaConexion"] < segundos * 1000
+
+
+def abrir(cerrar=False):
     with abriendo:
-        limite = time.monotonic() + 70
+        inicio = time.monotonic()
+        limite = inicio + 75
         encendida = encender(limite)
         s = servicio()
         while not s or not s.get("filtro"):
@@ -121,26 +127,23 @@ def abrir():
                 raise TimeoutError("el filtro no responde")
             time.sleep(1)
             s = servicio()
-        if app(OFICIAL).get("visible"):
-            app(OFICIAL, "DELETE")
-        antes = s["paginas"]
-        intentos = ultimo = 0
+        intentos = lanzado = 0
         while time.monotonic() < limite:
-            if intentos == 0 or time.monotonic() - ultimo > 20:
-                if intentos:
-                    app(TIZENTUBE, "DELETE")
-                    time.sleep(1)
+            pasado = time.monotonic() - lanzado
+            if not intentos or pasado > 25 or pasado > 8 and not filtrado(pasado + 1):
+                if intentos or cerrar:
+                    app(OFICIAL, "DELETE")
+                    time.sleep(2)
                 try:
                     lanzar()
                 except Exception as e:
                     anota(f"lanzar: {e}")
                 intentos += 1
-                ultimo = time.monotonic()
+                lanzado = time.monotonic()
             time.sleep(1)
             s = servicio()
             if s and s["enlaces"] and s["pantalla"] and s["conClave"]:
-                anota(f"abierto en {70 - limite + time.monotonic():.0f} s, ya encendida={encendida}, "
-                      f"paginas {antes}->{s['paginas']}, intentos={intentos}")
+                anota(f"abierto en {time.monotonic() - inicio:.0f} s, encendida={encendida}, intentos={intentos}")
                 return
         raise TimeoutError("YouTube no se conecta")
 
@@ -261,20 +264,28 @@ def anunciar(ip):
 
 
 def vigilar():
+    antes = None
     while True:
         time.sleep(1)
         try:
-            d = pide(f"8001/api/v2/applications/{OFICIAL}")
+            ahora = bool(pide(f"8001/api/v2/applications/{OFICIAL}").get("running"))
         except (OSError, ValueError):
+            antes = None
             time.sleep(4)
             continue
-        if d.get("running") and d.get("visible") and not abriendo.locked():
-            anota("YouTube oficial abierto, se cambia por TizenTube")
-            try:
-                abrir()
-            except OSError as e:
-                anota(f"fallo al cambiar: {e}")
-            time.sleep(5)
+        if ahora != antes:
+            anota(f"motor {'en marcha' if ahora else 'parado'}{' al encender' if antes is None else ''}")
+        if ahora and antes is False and not abriendo.locked():
+            desde = time.monotonic()
+            while not (bien := filtrado(time.monotonic() - desde + 3)) and time.monotonic() - desde < 4:
+                time.sleep(0.5)
+            if not bien and not abriendo.locked() and servicio():
+                anota("YouTube abierto sin filtro, se cambia")
+                try:
+                    abrir(cerrar=True)
+                except OSError as e:
+                    anota(f"fallo al cambiar: {e}")
+        antes = ahora
 
 
 def vivo():
