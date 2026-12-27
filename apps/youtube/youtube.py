@@ -275,6 +275,12 @@ def vigilar():
             continue
         if ahora != antes:
             anota(f"motor {'en marcha' if ahora else 'parado'}{' al encender' if antes is None else ''}")
+        if ahora and antes is None and not abriendo.locked():
+            time.sleep(15)
+            s = servicio()
+            if s and not s["enlaces"] and not filtrado(20) and not abriendo.locked():
+                anota("motor precargado sin filtro, se cierra")
+                app(OFICIAL, "DELETE")
         if ahora and antes is False and not abriendo.locked():
             desde = time.monotonic()
             while not (bien := filtrado(time.monotonic() - desde + 3)) and time.monotonic() - desde < 4:
@@ -316,6 +322,7 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["estado"]:
-        print(json.dumps(servicio()), LOG.read_text()[-1500:] if LOG.exists() else "")
+        memoria = re.search(r"VmRSS.*", Path(f"/proc/{PID.read_text()}/status").read_text()) if vivo() else None
+        print(json.dumps(servicio()), memoria and memoria[0], LOG.read_text()[-1500:] if LOG.exists() else "")
     else:
         main()

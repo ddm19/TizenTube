@@ -56,13 +56,13 @@ def trozos(texto):
         texto = resto[int(n):]
 
 
-def main(video, segundos):
+def main(video, segundos, nombre="TV comedor"):
     SALIDA.write_text("")
-    elegido = next((a for n, a in buscar().values() if n.startswith("TV comedor")), None)
+    elegido = next((a for n, a in buscar().values() if n.startswith(nombre)), None)
     if not elegido:
         return di("no aparece la tele")
     codigo = str(uuid.uuid4())
-    with manda(f"{elegido}/YouTube", f"pairingCode={codigo}&theme=cl".encode(), **{"Content-Type": "text/plain"}) as r:
+    with manda(f"{elegido.rstrip('/')}/YouTube", f"pairingCode={codigo}&theme=cl".encode(), **{"Content-Type": "text/plain"}) as r:
         di(f"lanzado {r.status}")
     pantalla = None
     while not pantalla and time.monotonic() - inicio < 90:
@@ -74,7 +74,7 @@ def main(video, segundos):
             pass
     if not pantalla:
         return di("sin emparejar")
-    di(f"emparejado con {pantalla.get('name')}")
+    di(f"emparejado con {pantalla.get('name')} {pantalla['screenId'][:8]}")
     ficha = pantalla["loungeToken"]
     base = {"app": "web", "mdx-version": "3", "name": "Prueba", "id": str(uuid.uuid4()), "device": "REMOTE_CONTROL",
             "capabilities": "que,dsdtr,atp,vsp", "magnaKey": "cloudPairedDevice", "ui": "false", "theme": "cl",
@@ -127,4 +127,4 @@ if __name__ == "__main__":
         subprocess.Popen([sys.executable, __file__, *sys.argv[2:]], start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=(BASE / "prueba_movil.err").open("w"))
     else:
-        main(sys.argv[1], int(sys.argv[2]))
+        main(sys.argv[1], int(sys.argv[2]), *sys.argv[3:4])
