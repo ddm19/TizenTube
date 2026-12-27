@@ -77,26 +77,37 @@ export function startPlayer(): void {
     if (!osd.isConnected && document.body) document.body.appendChild(osd);
   };
 
+  const paint = () => {
+    if (!video) return;
+    const title = document.title.replace(/^Prime Video:\s*/, '');
+    (osd.querySelector('.t') as HTMLElement).textContent = title;
+    (osd.querySelector('.fill') as HTMLElement).style.width = `${(video.currentTime / (video.duration || 1)) * 100}%`;
+    (osd.querySelector('.a') as HTMLElement).textContent = fmt(video.currentTime);
+    (osd.querySelector('.b') as HTMLElement).textContent = `-${fmt((video.duration || 0) - video.currentTime)}`;
+  };
+
   const show = () => {
+    paint();
     hideAt = Date.now() + 4000;
     osd.classList.add('on');
   };
 
   setInterval(() => {
     find();
-    if (video) {
-      const title = document.title.replace(/^Prime Video:\s*/, '');
-      (osd.querySelector('.t') as HTMLElement).textContent = title;
-      (osd.querySelector('.fill') as HTMLElement).style.width = `${(video.currentTime / (video.duration || 1)) * 100}%`;
-      (osd.querySelector('.a') as HTMLElement).textContent = fmt(video.currentTime);
-      (osd.querySelector('.b') as HTMLElement).textContent = `-${fmt((video.duration || 0) - video.currentTime)}`;
-    }
+    if (hideAt) paint();
     if (load.isConnected && video && video.currentTime > 0 && !video.paused) ready();
     if (hideAt && Date.now() > hideAt && video && !video.paused) {
       osd.classList.remove('on');
       hideAt = 0;
     }
   }, 500);
+
+  window.addEventListener('unload', () => {
+    document.querySelectorAll('video').forEach((v) => {
+      v.removeAttribute('src');
+      v.load();
+    });
+  });
 
   window.addEventListener(
     'keydown',

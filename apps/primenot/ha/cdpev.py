@@ -16,6 +16,7 @@ class Cdp:
         self.envio = threading.Lock()
         self.eventos = queue.Queue()
         self.respuestas = {}
+        self.esperadas = set()
         self.cv = threading.Condition()
         self.vivo = True
         threading.Thread(target=self._leer, daemon=True).start()
@@ -26,8 +27,9 @@ class Cdp:
                 m = json.loads(self.ws._trama())
                 if "id" in m:
                     with self.cv:
-                        self.respuestas[m["id"]] = m
-                        self.cv.notify_all()
+                        if m["id"] in self.esperadas:
+                            self.respuestas[m["id"]] = m
+                            self.cv.notify_all()
                 else:
                     self.eventos.put(m)
         except Exception:
@@ -35,10 +37,12 @@ class Cdp:
             with self.cv:
                 self.cv.notify_all()
 
-    def enviar(self, metodo, **params):
+    def enviar(self, metodo, esperar=False, **params):
         with self.cv:
             self.ws.n += 1
             n = self.ws.n
+            if esperar:
+                self.esperadas.add(n)
         carga = json.dumps({"id": n, "method": metodo, "params": params}).encode()
         k = len(carga)
         cab = bytes([0x81, 0x80 | k]) if k < 126 else (bytes([0x81, 0xFE]) + struct.pack(">H", k) if k < 65536 else bytes([0x81, 0xFF]) + struct.pack(">Q", k))
@@ -47,14 +51,17 @@ class Cdp:
         return n
 
     def cmd(self, metodo, timeout=15, **params):
-        n = self.enviar(metodo, **params)
+        n = self.enviar(metodo, True, **params)
         fin = time.time() + timeout
         with self.cv:
-            while n not in self.respuestas:
-                if not self.vivo or time.time() > fin:
-                    raise OSError("sin respuesta " + metodo)
-                self.cv.wait(0.5)
-            return self.respuestas.pop(n).get("result", {})
+            try:
+                while n not in self.respuestas:
+                    if not self.vivo or time.time() > fin:
+                        raise OSError("sin respuesta " + metodo)
+                    self.cv.wait(0.5)
+                return self.respuestas.pop(n).get("result", {})
+            finally:
+                self.esperadas.discard(n)
 
     def cerrar(self):
         self.vivo = False

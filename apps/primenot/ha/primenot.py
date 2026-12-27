@@ -5,6 +5,7 @@ import queue
 import re
 import signal
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -22,6 +23,9 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 INICIO = "https://www.primevideo.com/"
 APP = "PrimeDani1.PrimeWeb"
 ESTADO = f"http://{p.TV}:8001/api/v2/applications/{APP}"
+YOUTUBE = f"http://{p.TV}:8001/api/v2/applications/111299001912"
+VIDA_MAX = 2 * 3600
+VIDEOS_MAX = 4
 GUARDA_VIEJA = "(() => { const r = navigator.requestMediaKeySystemAccess && navigator.requestMediaKeySystemAccess.bind(navigator); if (r) navigator.requestMediaKeySystemAccess = (k, c) => /playready/i.test(k) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : r(k, c); })();"
 TELEMETRIA = ("unagi", "fls-na.amazon", "fls-eu.amazon", "/uedata", "Clickstream", "metric-batch", "/cdp/insights/")
 SOLO_PLAYER = [{"urlPattern": "*", "resourceType": "Image", "requestStage": "Request"},
@@ -39,6 +43,8 @@ VACIA = base64.b64encode(b"<!doctype html><html><head><meta charset=utf-8><title
 
 
 def log(msg):
+    if LOG.exists() and LOG.stat().st_size > 100_000:
+        LOG.write_text("\n".join(LOG.read_text().splitlines()[-300:]) + "\n")
     with LOG.open("a") as f:
         f.write(time.strftime("%H:%M:%S ") + msg + "\n")
 
@@ -51,6 +57,31 @@ def anterior():
             for _ in range(25):
                 time.sleep(0.02)
                 os.kill(pid, 0)
+    except (OSError, ValueError):
+        pass
+
+
+def proceso():
+    try:
+        d = json.loads(PUERTO.read_text())
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def contar_video():
+    d = proceso()
+    if d:
+        PUERTO.write_text(json.dumps({**d, "videos": d["videos"] + 1}))
+
+
+def cerrar_youtube():
+    try:
+        with urllib.request.urlopen(YOUTUBE, timeout=2) as r:
+            if not json.load(r).get("running"):
+                return
+        urllib.request.urlopen(urllib.request.Request(YOUTUBE, method="DELETE"), timeout=3).close()
+        log("youtube cerrado")
     except (OSError, ValueError):
         pass
 
@@ -97,6 +128,17 @@ class Daemon:
             except Exception as e:
                 log("patrones " + repr(e)[:80])
 
+    def recibida(self, rid, peticion):
+        cab = {k.lower(): v for k, v in peticion["headers"].items()}
+        self.c.cmd("Fetch.fulfillRequest", requestId=rid, responseCode=200, body=base64.b64encode(b"{}").decode(), responseHeaders=[
+            {"name": "content-type", "value": "application/json"},
+            {"name": "cache-control", "value": "no-store"},
+            {"name": "access-control-allow-origin", "value": cab.get("origin", INICIO[:-1])},
+            {"name": "access-control-allow-credentials", "value": "true"},
+            {"name": "access-control-allow-methods", "value": "GET, POST, PUT, OPTIONS"},
+            {"name": "access-control-allow-headers", "value": cab.get("access-control-request-headers", "content-type")},
+        ])
+
     def pausado(self, ev):
         rid = ev["requestId"]
         url = ev["request"]["url"]
@@ -109,6 +151,7 @@ class Daemon:
                 self.c.cmd("Fetch.fulfillRequest", requestId=rid, responseCode=ev["responseStatusCode"], responseHeaders=cab,
                            body=base64.b64encode(nuevo.encode()).decode())
                 log(f"anuncios quitados: {quitados}")
+                contar_video()
             elif "responseStatusCode" in ev:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
             elif ev.get("resourceType") == "Document" and url in (INICIO, INICIO + "?pn=inicio"):
@@ -119,7 +162,9 @@ class Daemon:
                 self.c.cmd("Fetch.continueRequest", requestId=rid)
                 if "autoplay=1" in url:
                     self.poner_modo("player")
-            elif self.modo == "player" and (ev.get("resourceType") in ("Image", "Font") or any(t in url for t in TELEMETRIA)):
+            elif self.modo == "player" and ev.get("resourceType") != "Image" and any(t in url for t in TELEMETRIA):
+                self.recibida(rid, ev["request"])
+            elif self.modo == "player" and ev.get("resourceType") in ("Image", "Font"):
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
             elif "getVideoAds" in url or "/getAds?" in url:
                 self.c.cmd("Fetch.failRequest", requestId=rid, errorReason="BlockedByClient")
@@ -149,9 +194,12 @@ class Daemon:
 
 
 def en_marcha():
+    d = proceso()
+    if not d or time.time() - d["arranque"] > VIDA_MAX or d["videos"] >= VIDEOS_MAX:
+        return None
     try:
         with urllib.request.urlopen(ESTADO, timeout=1) as r:
-            return json.load(r).get("running") and PUERTO.read_text()
+            return json.load(r).get("running") and d["puerto"]
     except (OSError, ValueError):
         return None
 
@@ -180,7 +228,7 @@ def desde_cero(bundle):
         return None
     d = Daemon(m[1], bundle)
     d.conectar()
-    PUERTO.write_text(m[1])
+    PUERTO.write_text(json.dumps({"puerto": m[1], "arranque": time.time(), "videos": 0}))
     return d
 
 
@@ -200,6 +248,7 @@ def main():
     else:
         d.c.enviar("Page.navigate", url=f"{INICIO}?pn=inicio")
     log(f"lanzada en {d.puerto} destino={destino} ({time.time() - t0:.1f}s)")
+    threading.Thread(target=cerrar_youtube, daemon=True).start()
     fallos = 0
     while True:
         try:

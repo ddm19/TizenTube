@@ -263,10 +263,17 @@ def anunciar(ip):
             time.sleep(1)
 
 
+def primenot_abierto():
+    try:
+        return b"primenot.py" in Path(f"/proc/{int((BASE / 'primenot.pid').read_text())}/cmdline").read_bytes()
+    except (OSError, ValueError):
+        return False
+
+
 def vigilar():
     antes = None
     while True:
-        time.sleep(1)
+        time.sleep(5 if primenot_abierto() else 1)
         try:
             ahora = bool(pide(f"8001/api/v2/applications/{OFICIAL}").get("running"))
         except (OSError, ValueError):
