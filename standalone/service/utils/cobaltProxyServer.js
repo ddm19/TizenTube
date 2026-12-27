@@ -8,8 +8,46 @@ const net = require('net');
 const tls = require('tls');
 const forge = require('node-forge');
 const url = require('url');
+const zlib = require('zlib');
+const estado = require('./estado.js');
+const filtro = require('./filtro.js');
+const userScript = require('../userScript.json').codigo;
 
 const proxyPort = 8101;
+const HOSTS = ['www.youtube.com', 'youtube.com'];
+
+function fallo(e) {
+    estado.errores++;
+    estado.ultimoError = String(e && e.message || e).slice(0, 160);
+}
+
+function leer(origen, cb) {
+    const trozos = [];
+    origen.on('data', trozo => trozos.push(trozo));
+    origen.on('end', () => cb(Buffer.concat(trozos)));
+}
+
+function descomprimir(cuerpo, tipo, cb) {
+    if (tipo === 'gzip') return zlib.gunzip(cuerpo, cb);
+    if (tipo === 'deflate') return zlib.inflate(cuerpo, cb);
+    if (tipo && tipo !== 'identity') return cb(new Error('compresión ' + tipo));
+    cb(null, cuerpo);
+}
+
+function anotarPantalla(ruta, texto) {
+    if (ruta.indexOf('/api/lounge/pairing/generate_screen_id') === 0 && /^[\w-]{10,}$/.test(texto.trim())) {
+        estado.pantalla = texto.trim();
+    }
+    const lote = /"screenId"\s*:\s*"([\w-]{10,})"/.exec(texto);
+    if (ruta.indexOf('/api/lounge/pairing/get_lounge_token_batch') === 0 && lote) estado.pantalla = lote[1];
+}
+
+function propia(direccion) {
+    const ip = String(direccion || '').replace('::ffff:', '');
+    if (ip === '::1' || ip.indexOf('127.') === 0) return true;
+    const redes = require('os').networkInterfaces();
+    return Object.keys(redes).some(n => redes[n].some(d => d.address === ip));
+}
 
 function startServer() {
     const caCertificate = forge.pki.certificateFromPem(
@@ -99,85 +137,151 @@ function startServer() {
                         request.url === '/tv' ||
                         request.url.startsWith('/tv?');
 
+                    const ruta = request.url;
+
+                    if (filtro.bloqueada(ruta)) {
+                        estado.bloqueadas++;
+                        request.resume();
+                        response.writeHead(204, { 'access-control-allow-origin': request.headers.origin || '*' });
+                        return response.end();
+                    }
+
+                    const esApi = ruta.indexOf('/youtubei/v1/') === 0;
+                    const esPlayer = /^\/youtubei\/v1\/player(\?|$)/.test(ruta);
+                    const esEmparejar = ruta.indexOf('/api/lounge/pairing/') === 0;
                     const reqHeaders = Object.assign({}, request.headers);
 
-                    if (isTvPath) reqHeaders['accept-encoding'] = 'identity';
+                    if (isTvPath || esEmparejar) reqHeaders['accept-encoding'] = 'identity';
+                    else if (esApi) reqHeaders['accept-encoding'] = 'gzip';
 
                     const httpsModule = parseInt(process.version.split('.')[0].replace('v', '')) >= 13 ? ogHttps : https;
 
-                    const targetRequest = httpsModule.request({
-                        hostname,
-                        port,
-                        method: request.method,
-                        path: request.url,
-                        headers: reqHeaders,
-                        servername: hostname,
-                        rejectUnauthorized: true,
-                        maxHeaderSize: 1024 * 1024
-                    }, targetResponse => {
-                        const headers = Object.assign({}, targetResponse.headers);
-
-                        if (!isTvPath) {
-                            response.writeHead(
-                                targetResponse.statusCode,
-                                headers
-                            );
-
-                            return targetResponse.pipe(response);
+                    const pedir = (cuerpoNuevo, codificado) => {
+                        if (cuerpoNuevo) {
+                            delete reqHeaders['transfer-encoding'];
+                            if (!codificado) delete reqHeaders['content-encoding'];
+                            reqHeaders['content-length'] = cuerpoNuevo.length;
                         }
 
-                        delete headers['content-security-policy'];
-                        delete headers['content-security-policy-report-only'];
-                        headers['content-security-policy'] = [
-                            "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
-                            'img-src * https://dearrow-thumb.ajay.app data: blob:',
-                            'media-src * data: blob:',
-                            "script-src * https://cdn.jsdelivr.net https://sponsor.ajay.app data: blob: 'unsafe-inline' 'unsafe-eval'",
-                            "style-src * data: blob: 'unsafe-inline'",
-                            'connect-src * https://cdn.jsdelivr.net https://sponsor.ajay.app https://dearrow-thumb.ajay.app',
-                            'font-src * data:'
-                        ].join('; ');
+                        const targetRequest = httpsModule.request({
+                            hostname,
+                            port,
+                            method: request.method,
+                            path: ruta,
+                            headers: reqHeaders,
+                            servername: hostname,
+                            rejectUnauthorized: true,
+                            maxHeaderSize: 1024 * 1024
+                        }, targetResponse => {
+                            const headers = Object.assign({}, targetResponse.headers);
+                            const esJson = /json/.test(headers['content-type'] || '');
 
-                        const chunks = [];
+                            if (ruta.indexOf('/api/lounge/bc/bind') === 0) {
+                                estado.enlaces++;
+                                estado.ultimoEnlace = Date.now();
+                                targetResponse.on('close', () => estado.enlaces--);
+                            }
 
-                        targetResponse.on('data', chunk => chunks.push(chunk));
+                            if (!isTvPath && !esEmparejar && !(esApi && esJson)) {
+                                response.writeHead(targetResponse.statusCode, headers);
+                                return targetResponse.pipe(response);
+                            }
 
-                        targetResponse.on('end', () => {
-                            let body = Buffer.concat(chunks).toString('utf8');
+                            leer(targetResponse, original => {
+                                const enviar = (cuerpo, tipo) => {
+                                    delete headers['transfer-encoding'];
+                                    delete headers['content-encoding'];
+                                    if (tipo) headers['content-encoding'] = tipo;
+                                    headers['content-length'] = cuerpo.length;
+                                    response.writeHead(targetResponse.statusCode, headers);
+                                    response.end(cuerpo);
+                                };
 
-                            delete headers['content-length'];
-                            delete headers['transfer-encoding'];
-                            delete headers['content-encoding'];
-                            delete headers['connection'];
+                                descomprimir(original, headers['content-encoding'], (error, plano) => {
+                                    if (error) {
+                                        fallo(error);
+                                        return enviar(original, headers['content-encoding']);
+                                    }
+                                    const texto = plano.toString('utf8');
 
-                            body = body.replace(
-                                /<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy(?:-Report-Only)?["'][^>]*>/gi,
-                                ''
-                            );
+                                    if (esEmparejar) {
+                                        anotarPantalla(ruta, texto);
+                                        return enviar(plano);
+                                    }
 
-                            body = body.replace('</body>', `<script src="https://cdn.jsdelivr.net/gh/ddm19/TizenTube/dist/userScript.js?ver=${Date.now()}"></script></body>`);
+                                    if (esApi) {
+                                        let limpio = texto;
+                                        try {
+                                            limpio = filtro.respuesta(texto);
+                                            estado.respuestas++;
+                                        } catch (e) {
+                                            fallo(e);
+                                        }
+                                        return enviar(limpio === texto ? plano : Buffer.from(limpio, 'utf8'));
+                                    }
 
-                            headers['content-length'] = Buffer.byteLength(body, 'utf8');
-                            headers['connection'] = 'close';
-                            headers['content-encoding'] = 'identity';
+                                    estado.paginas++;
+                                    estado.ultimaPagina = Date.now();
+                                    delete headers['content-security-policy-report-only'];
+                                    headers['content-security-policy'] = [
+                                        "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
+                                        'img-src * data: blob:',
+                                        'media-src * data: blob:',
+                                        "script-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
+                                        "style-src * data: blob: 'unsafe-inline'",
+                                        'connect-src *',
+                                        'font-src * data:'
+                                    ].join('; ');
 
-                            response.writeHead(
-                                targetResponse.statusCode,
-                                headers
-                            );
+                                    const pagina = texto.replace(
+                                        /<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy(?:-Report-Only)?["'][^>]*>/gi,
+                                        ''
+                                    ).replace('</body>', () => `<script src="/tv_config_tizentube.js?v=${estado.inicio}"></script></body>`);
+                                    enviar(Buffer.from(pagina, 'utf8'));
+                                });
+                            });
+                        });
 
-                            response.end(body);
+                        targetRequest.on('error', error => {
+                            fallo(error);
+                            response.destroy();
+                        });
+
+                        if (cuerpoNuevo) targetRequest.end(cuerpoNuevo);
+                        else request.pipe(targetRequest);
+                    };
+
+                    if (ruta.indexOf('/tv_config_tizentube.js') === 0) {
+                        const cuerpo = Buffer.from(userScript, 'utf8');
+                        response.writeHead(200, {
+                            'content-type': 'application/javascript; charset=utf-8',
+                            'content-length': cuerpo.length,
+                            'cache-control': 'no-cache'
+                        });
+                        return response.end(cuerpo);
+                    }
+
+                    if (!esPlayer || request.method !== 'POST') return pedir();
+
+                    leer(request, original => {
+                        descomprimir(original, request.headers['content-encoding'], (error, plano) => {
+                            if (error) {
+                                fallo(error);
+                                return pedir(original, true);
+                            }
+                            try {
+                                pedir(Buffer.from(filtro.peticion(plano.toString('utf8')), 'utf8'));
+                            } catch (e) {
+                                fallo(e);
+                                pedir(plano);
+                            }
                         });
                     });
-
-                    targetRequest.on('error', error => {
-                        response.destroy();
-                    });
-
-                    request.pipe(targetRequest);
                 }
             );
 
+            httpServer.timeout = 0;
+            httpServer.keepAliveTimeout = 65000;
             httpServer.emit('connection', clientTlsSocket);
         });
 
@@ -193,6 +297,7 @@ function startServer() {
     }
 
     const proxyServer = http.createServer((request, response) => {
+        if (!propia(request.socket.remoteAddress)) return response.destroy();
         const targetUrl = url.parse(request.url);
 
         const targetRequest = http.request({
@@ -219,7 +324,10 @@ function startServer() {
         const hostname = reqUrl[0];
         const port = reqUrl[1] || 443;
 
-        if (hostname !== 'youtube.com' && !hostname.endsWith('.youtube.com')) {
+        if (!propia(clientSocket.remoteAddress)) return clientSocket.destroy();
+
+        if (HOSTS.indexOf(hostname) < 0) {
+            estado.otros[hostname] = (estado.otros[hostname] || 0) + 1;
             return tunnel(
                 hostname,
                 Number(port),
@@ -236,7 +344,11 @@ function startServer() {
         );
     });
 
-    proxyServer.listen(proxyPort, '0.0.0.0');
+    proxyServer.timeout = 0;
+    proxyServer.on('error', fallo);
+    proxyServer.listen(proxyPort, '0.0.0.0', () => {
+        estado.filtro = true;
+    });
 }
 
 module.exports = startServer;

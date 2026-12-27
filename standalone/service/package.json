@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "babel . --out-dir transpiled --copy-files && node build-service.js"
+    "build": "node incrustar.js && babel . --out-dir transpiled --copy-files && node build-service.js"
   },
   "keywords": [],
   "author": "",

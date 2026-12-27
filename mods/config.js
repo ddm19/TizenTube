@@ -82,6 +82,14 @@ try {
   localConfig = defaultConfig;
 }
 
+if (!localConfig.ajustesDani) {
+  localConfig.ajustesDani = 1;
+  localConfig.enableAdBlock = true;
+  localConfig.enableShorts = false;
+  localConfig.enablePaidPromotionOverlay = false;
+  window.localStorage[CONFIG_KEY] = JSON.stringify(localConfig);
+}
+
 export function configRead(key) {
   if (localConfig[key] === undefined) {
     console.warn('Populating key', key, 'with default value', defaultConfig[key]);
