@@ -1,6 +1,7 @@
 const http = require('http');
 const url = require('url');
 const estado = require('./estado.js');
+const enlace = require('./enlace.js');
 
 const PORT = 8091;
 const PERMITIDAS = ['192.168.1.236', '127.0.0.1'];
@@ -44,6 +45,13 @@ function iniciar() {
         const u = url.parse(req.url, true);
         if (u.pathname === '/estado') return buscarPrime((id) => responder(res, 200, { ok: true, prime: id }));
         if (u.pathname === '/youtube') return responder(res, 200, Object.assign({ ok: true, node: process.version, ahora: Date.now() }, estado));
+        if (u.pathname === '/emparejar') {
+            const codigo = String(u.query.codigo || '');
+            const dispositivo = String(u.query.dispositivo || '');
+            if (req.method !== 'POST' || !/^[\w-]{4,80}$/.test(codigo) || !/^[\w-]{8,64}$/.test(dispositivo)) return responder(res, 400, { ok: false });
+            return enlace.emparejar(codigo, String(u.query.nombre || 'TV').slice(0, 60), dispositivo,
+                (c, error) => responder(res, c === 200 ? 200 : 502, { ok: c === 200, codigo: c, error }));
+        }
         if (u.pathname === '/prime') {
             const gti = String(u.query.gti || '');
             if (!/^amzn1\.dv\.gti\.[0-9a-f-]{36}$/.test(gti)) return responder(res, 400, { ok: false, error: 'gti no válido' });

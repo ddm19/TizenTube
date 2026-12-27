@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib import error, parse, request
+from urllib import parse, request
 
 BASE = Path(__file__).resolve().parent
 PID = BASE / "youtube.pid"
@@ -26,7 +26,6 @@ SSDP = ("239.255.255.250", 1900)
 DIAL = "urn:dial-multiscreen-org:service:dial:1"
 OFICIAL = "111299001912"
 TIZENTUBE = "xvvl3S1TT1.TizenTubeStandalone"
-LOUNGE = "https://www.youtube.com/api/lounge/pairing/"
 
 cerrojo = threading.Lock()
 abriendo = threading.Lock()
@@ -65,7 +64,6 @@ def servicio():
         d = pide("8091/youtube")
     except (OSError, ValueError):
         return None
-    datos(pantalla=d.get("pantalla"))
     return d
 
 
@@ -126,9 +124,12 @@ def abrir():
         if app(OFICIAL).get("visible"):
             app(OFICIAL, "DELETE")
         antes = s["paginas"]
-        intentos = 0
+        intentos = ultimo = 0
         while time.monotonic() < limite:
-            if intentos == 0 or (not s or not s["enlaces"]) and time.monotonic() - ultimo > 20:
+            if intentos == 0 or time.monotonic() - ultimo > 20:
+                if intentos:
+                    app(TIZENTUBE, "DELETE")
+                    time.sleep(1)
                 try:
                     lanzar()
                 except Exception as e:
@@ -137,30 +138,25 @@ def abrir():
                 ultimo = time.monotonic()
             time.sleep(1)
             s = servicio()
-            if s and s["enlaces"] and s["pantalla"]:
+            if s and s["enlaces"] and s["pantalla"] and s["conClave"]:
                 anota(f"abierto en {70 - limite + time.monotonic():.0f} s, ya encendida={encendida}, "
                       f"paginas {antes}->{s['paginas']}, intentos={intentos}")
-                return s["pantalla"]
+                return
         raise TimeoutError("YouTube no se conecta")
 
 
-def emparejar(codigo, pantalla):
-    cuerpo = parse.urlencode({
-        "access_type": "permanent", "app": "lb-v4", "pairing_code": codigo,
-        "screen_id": pantalla, "screen_name": NOMBRE,
-        "device_id": datos()["uuid"],
-    }).encode()
-    with request.urlopen(LOUNGE + "register_pairing_code", cuerpo, timeout=10) as r:
-        r.read()
+def emparejar(codigo):
+    campos = parse.urlencode({"codigo": codigo, "nombre": NOMBRE, "dispositivo": datos()["uuid"]})
+    pide(f"8091/emparejar?{campos}", "POST", 15)
 
 
 def recibir(codigo):
     try:
-        pantalla = abrir()
+        abrir()
         if codigo:
-            emparejar(codigo, pantalla)
+            emparejar(codigo)
         anota("movil enlazado" if codigo else "abierto sin codigo")
-    except (OSError, error.URLError) as e:
+    except OSError as e:
         anota(f"fallo al enviar: {e}")
 
 

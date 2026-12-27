@@ -170,6 +170,7 @@ function startServer() {
                             const esJson = /json/.test(headers['content-type'] || '');
 
                             if (ruta.indexOf('/api/lounge/bc/bind') === 0) {
+                                enlace.conexion(ruta);
                                 estado.enlaces++;
                                 estado.ultimoEnlace = Date.now();
                                 targetResponse.on('close', () => estado.enlaces--);
@@ -254,16 +255,12 @@ function startServer() {
                         return response.end(cuerpo);
                     }
 
-                    if (!(esPlayer || esEmparejar) || request.method !== 'POST') return pedir();
+                    if (!esPlayer || request.method !== 'POST') return pedir();
 
                     leer(request, original => {
                         descomprimir(original, request.headers['content-encoding'], (error, plano) => {
                             if (error) {
                                 fallo(error);
-                                return pedir(original, true);
-                            }
-                            if (esEmparejar) {
-                                enlace.peticion(ruta, plano.toString('utf8'));
                                 return pedir(original, true);
                             }
                             try {

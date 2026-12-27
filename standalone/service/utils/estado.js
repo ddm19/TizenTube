@@ -14,7 +14,6 @@ module.exports = {
     otros: {},
     pantalla: '',
     conClave: false,
-    camposCast: {},
     enlaces: 0,
     ultimoEnlace: 0
 };

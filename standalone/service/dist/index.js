@@ -108626,6 +108626,7 @@ function startServer() {
             var headers = Object.assign({}, targetResponse.headers);
             var esJson = /json/.test(headers['content-type'] || '');
             if (ruta.indexOf('/api/lounge/bc/bind') === 0) {
+              enlace.conexion(ruta);
               estado.enlaces++;
               estado.ultimoEnlace = Date.now();
               targetResponse.on('close', function () {
@@ -108691,15 +108692,11 @@ function startServer() {
           });
           return response.end(cuerpo);
         }
-        if (!(esPlayer || esEmparejar) || request.method !== 'POST') return pedir();
+        if (!esPlayer || request.method !== 'POST') return pedir();
         leer(request, function (original) {
           descomprimir(original, request.headers['content-encoding'], function (error, plano) {
             if (error) {
               fallo(error);
-              return pedir(original, true);
-            }
-            if (esEmparejar) {
-              enlace.peticion(ruta, plano.toString('utf8'));
               return pedir(original, true);
             }
             try {
@@ -108918,44 +108915,64 @@ module.exports = checkAndSetupCobaltContent;
 "use strict";
 
 
-function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+var https = __nccwpck_require__(5692);
 var querystring = __nccwpck_require__(3480);
+var url = __nccwpck_require__(7016);
 var estado = __nccwpck_require__(8002);
-function nombres(x, prefijo, salida) {
-  if (Array.isArray(x)) {
-    if (x.length) nombres(x[0], `${prefijo}[]`, salida);
-  } else if (x && _typeof(x) === 'object') {
-    Object.keys(x).forEach(function (k) {
-      return nombres(x[k], prefijo ? `${prefijo}.${k}` : k, salida);
-    });
-  } else {
-    salida.push(prefijo || _typeof(x));
-  }
-  return salida;
-}
-function peticion(ruta, texto) {
-  var nombre = ruta.split('?')[0].split('/').pop();
-  var campos;
-  try {
-    campos = JSON.parse(texto);
-  } catch (e) {
-    campos = Object.assign({}, querystring.parse(texto));
-  }
-  estado.camposCast[`> ${nombre}`] = nombres(campos, '', []);
+var clave = '';
+function conexion(ruta) {
+  var secreto = url.parse(ruta, true).query.screenIdSecret;
+  if (!secreto) return;
+  clave = secreto;
+  estado.conClave = true;
 }
 function respuesta(ruta, texto) {
-  var nombre = ruta.split('?')[0].split('/').pop();
-  try {
-    estado.camposCast[`< ${nombre}`] = nombres(JSON.parse(texto), '', []);
-  } catch (e) {
-    estado.camposCast[`< ${nombre}`] = [`texto ${texto.length}`];
-  }
   var lote = /"screenId"\s*:\s*"([\w-]{10,})"/.exec(texto);
   if (lote) estado.pantalla = lote[1];
+  var secreto = /"screenIdSecret"\s*:\s*"([^"]+)"/.exec(texto);
+  if (secreto) {
+    clave = JSON.parse(`"${secreto[1]}"`);
+    estado.conClave = true;
+  }
+}
+function emparejar(codigo, nombre, dispositivo, cb) {
+  if (!estado.pantalla || !clave) return cb(409, 'sin pantalla');
+  var cuerpo = querystring.stringify({
+    access_type: 'permanent',
+    app: 'lb-v4',
+    pairing_code: codigo,
+    screen_id: estado.pantalla,
+    screenIdSecret: clave,
+    enforce_screen_id_secret_validation: 'true',
+    screen_name: nombre,
+    device_id: dispositivo
+  });
+  var peticion = https.request({
+    hostname: 'www.youtube.com',
+    path: '/api/lounge/pairing/register_pairing_code',
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'content-length': Buffer.byteLength(cuerpo)
+    }
+  }, function (r) {
+    r.resume();
+    r.on('end', function () {
+      return cb(r.statusCode, r.statusCode === 200 ? '' : String(r.statusMessage));
+    });
+  });
+  peticion.setTimeout(10000, function () {
+    return peticion.destroy(new Error('sin respuesta'));
+  });
+  peticion.on('error', function (e) {
+    return cb(502, e.message);
+  });
+  peticion.end(cuerpo);
 }
 module.exports = {
-  peticion,
-  respuesta
+  conexion,
+  respuesta,
+  emparejar
 };
 
 /***/ }),
@@ -108980,7 +108997,6 @@ module.exports = {
   otros: {},
   pantalla: '',
   conClave: false,
-  camposCast: {},
   enlaces: 0,
   ultimoEnlace: 0
 };
@@ -109083,6 +109099,7 @@ module.exports = {
 var http = __nccwpck_require__(8611);
 var url = __nccwpck_require__(7016);
 var estado = __nccwpck_require__(8002);
+var enlace = __nccwpck_require__(5952);
 var PORT = 8091;
 var PERMITIDAS = ['192.168.1.236', '127.0.0.1'];
 var EDEN = 'http://samsung.com/appcontrol/operation/eden_resume';
@@ -109156,6 +109173,20 @@ function iniciar() {
       node: process.version,
       ahora: Date.now()
     }, estado));
+    if (u.pathname === '/emparejar') {
+      var codigo = String(u.query.codigo || '');
+      var dispositivo = String(u.query.dispositivo || '');
+      if (req.method !== 'POST' || !/^[\w-]{4,80}$/.test(codigo) || !/^[\w-]{8,64}$/.test(dispositivo)) return responder(res, 400, {
+        ok: false
+      });
+      return enlace.emparejar(codigo, String(u.query.nombre || 'TV').slice(0, 60), dispositivo, function (c, error) {
+        return responder(res, c === 200 ? 200 : 502, {
+          ok: c === 200,
+          codigo: c,
+          error
+        });
+      });
+    }
     if (u.pathname === '/prime') {
       var gti = String(u.query.gti || '');
       if (!/^amzn1\.dv\.gti\.[0-9a-f-]{36}$/.test(gti)) return responder(res, 400, {
