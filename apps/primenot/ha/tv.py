@@ -98,8 +98,19 @@ def vigilante():
     print("ok")
 
 
+def youtube(valor=""):
+    import subprocess
+    if valor == "estado":
+        subprocess.run([sys.executable, str(BASE / "youtube.py"), "estado"], check=False)
+        return
+    subprocess.Popen([sys.executable, str(BASE / "youtube.py")], cwd=str(BASE), start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("ok")
+
+
 acciones = {"http": http, "cerrar": cerrar, "estado": estado, "abrir": abrir, "teclas": teclas,
-            "sdb": sdb, "lanzar": lanzar, "instalar": instalar, "primenot": primenot, "vigilante": vigilante}
+            "sdb": sdb, "lanzar": lanzar, "instalar": instalar, "primenot": primenot, "vigilante": vigilante,
+            "youtube": youtube}
 accion = sys.argv[1] if len(sys.argv) > 1 else ""
 if accion not in acciones:
     sys.exit("accion invalida")

@@ -5,7 +5,7 @@ const estado = require('./estado.js');
 const RUTAS = /^\/(api\/stats\/ads|pagead\/|ptracking|get_midroll_info|pcs\/activeview|youtubei\/v1\/ad_)/;
 const RENDERERS = /^(adSlot|adPlacement|tvMasthead|masthead|videoMastheadAd|displayAd|inFeedAd|promotedVideo|promotedVideoInline|promotedSparklesWeb|promotedSparklesTextSearch|compactPromotedVideo|compactPromotedItem|searchPyv|instreamVideoAd|linearAdSequence|statementBanner|bannerPromo)Renderer$/;
 const CAMPOS = { adPlacements: [], adSlots: [], playerAds: [], adBreakHeartbeatParams: undefined, adParams: undefined };
-const SOSPECHOSO = /(^|[a-z])Ads?[A-Z].*(Renderer|ViewModel)$|^ad[A-Z].*(Renderer|ViewModel)$|sponsor|promot/i;
+const SOSPECHOSO = /(^|[a-z])Ads?[A-Z]\w*(Renderer|ViewModel)$|^ads?[A-Z]\w*(Renderer|ViewModel)$|[sS]ponsor|[pP]romot/;
 const INDICIO = /"(adPlacements|adSlots|playerAds|adBreakHeartbeatParams|adParams|adClientParams|[a-zA-Z]*(adSlot|[mM]asthead|promoted|Promoted|displayAd|inFeedAd|searchPyv|statementBanner|bannerPromo)[a-zA-Z]*Renderer)"/;
 
 function esAnuncio(x) {

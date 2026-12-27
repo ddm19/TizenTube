@@ -108956,7 +108956,7 @@ var CAMPOS = {
   adBreakHeartbeatParams: undefined,
   adParams: undefined
 };
-var SOSPECHOSO = /(^|[a-z])Ads?[A-Z].*(Renderer|ViewModel)$|^ad[A-Z].*(Renderer|ViewModel)$|sponsor|promot/i;
+var SOSPECHOSO = /(^|[a-z])Ads?[A-Z]\w*(Renderer|ViewModel)$|^ads?[A-Z]\w*(Renderer|ViewModel)$|[sS]ponsor|[pP]romot/;
 var INDICIO = /"(adPlacements|adSlots|playerAds|adBreakHeartbeatParams|adParams|adClientParams|[a-zA-Z]*(adSlot|[mM]asthead|promoted|Promoted|displayAd|inFeedAd|searchPyv|statementBanner|bannerPromo)[a-zA-Z]*Renderer)"/;
 function esAnuncio(x) {
   if (!x || _typeof(x) !== 'object' || Array.isArray(x)) return false;
