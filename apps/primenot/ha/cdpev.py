@@ -63,6 +63,14 @@ class Cdp:
             finally:
                 self.esperadas.discard(n)
 
+    def recoger(self, n):
+        with self.cv:
+            m = self.respuestas.pop(n, None)
+            if m is None:
+                return None
+            self.esperadas.discard(n)
+            return m.get("result", {})
+
     def cerrar(self):
         self.vivo = False
         try:

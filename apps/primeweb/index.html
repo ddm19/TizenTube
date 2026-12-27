@@ -4,6 +4,7 @@
 </head><body><div>primen<b>&rsquo;</b>t<small id="m">Abre Primen&rsquo;t con el bot&oacute;n Prime del mando</small></div>
 <script>
 try { tizen.tvinputdevice.registerKeyBatch(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaFastForward', 'MediaRewind', 'MediaStop']); } catch (e) {}
-setTimeout(function () { document.getElementById('m').style.opacity = 1; }, 15000);
+fetch('http://192.168.1.236:8796/primenot', { method: 'POST', mode: 'no-cors' }).catch(function () {});
+setTimeout(function () { document.getElementById('m').style.opacity = 1; }, 25000);
 </script>
 </body></html>

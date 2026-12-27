@@ -5,6 +5,7 @@ import re
 import signal
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -222,6 +223,11 @@ class Dial(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.permitida():
             return
+        if self.path == "/primenot" and self.client_address[0] == TELE:
+            if not primenot_reciente():
+                anota("primen't abierto desde su icono")
+                abrir_primenot("icono")
+            return self.responde(204)
         if self.path.split("?")[0] != "/apps/YouTube":
             return self.responde(404)
         largo = int(self.headers.get("Content-Length") or 0)
@@ -270,16 +276,33 @@ def primenot_abierto():
         return False
 
 
+def abrir_primenot(destino):
+    subprocess.Popen([sys.executable, str(BASE / "primenot.py"), destino], cwd=str(BASE), start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def primenot_reciente():
+    try:
+        return primenot_abierto() and time.time() - (BASE / "primenot.pid").stat().st_mtime < 25
+    except OSError:
+        return False
+
+
 def vigilar():
     antes = None
+    revisado = 0
     while True:
-        time.sleep(5 if primenot_abierto() else 1)
+        abierto = primenot_abierto()
+        time.sleep(5 if abierto else 1)
         try:
             ahora = bool(pide(f"8001/api/v2/applications/{OFICIAL}").get("running"))
         except (OSError, ValueError):
             antes = None
             time.sleep(4)
             continue
+        if not abierto and (BASE / "primenot.puerto").exists() and time.monotonic() - revisado > 30:
+            revisado = time.monotonic()
+            abrir_primenot("reenganchar")
         if ahora != antes:
             anota(f"motor {'en marcha' if ahora else 'parado'}{' al encender' if antes is None else ''}")
         if ahora and antes is None and not abriendo.locked():

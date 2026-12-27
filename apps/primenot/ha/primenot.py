@@ -26,6 +26,7 @@ ESTADO = f"http://{p.TV}:8001/api/v2/applications/{APP}"
 YOUTUBE = f"http://{p.TV}:8001/api/v2/applications/111299001912"
 VIDA_MAX = 2 * 3600
 VIDEOS_MAX = 4
+OCULTA_MAX = 30 * 60
 GUARDA_VIEJA = "(() => { const r = navigator.requestMediaKeySystemAccess && navigator.requestMediaKeySystemAccess.bind(navigator); if (r) navigator.requestMediaKeySystemAccess = (k, c) => /playready/i.test(k) ? Promise.reject(new DOMException('no', 'NotSupportedError')) : r(k, c); })();"
 TELEMETRIA = ("unagi", "fls-na.amazon", "fls-eu.amazon", "/uedata", "Clickstream", "metric-batch", "/cdp/insights/")
 SOLO_PLAYER = [{"urlPattern": "*", "resourceType": "Image", "requestStage": "Request"},
@@ -47,6 +48,13 @@ def log(msg):
         LOG.write_text("\n".join(LOG.read_text().splitlines()[-300:]) + "\n")
     with LOG.open("a") as f:
         f.write(time.strftime("%H:%M:%S ") + msg + "\n")
+
+
+def otro_vivo():
+    try:
+        return b"primenot.py" in Path(f"/proc/{int(PID.read_text())}/cmdline").read_bytes()
+    except (OSError, ValueError):
+        return False
 
 
 def anterior():
@@ -100,12 +108,17 @@ def sin_anuncios(cuerpo):
     return json.dumps(j), quitados
 
 
+class Oculta(Exception):
+    pass
+
+
 class Daemon:
     def __init__(self, puerto, bundle):
         self.puerto = puerto
         self.bundle = bundle
         self.c = None
         self.modo = "ui"
+        self.visto = time.time()
 
     def conectar(self, espera=15):
         if self.c:
@@ -180,11 +193,21 @@ class Daemon:
                 pass
 
     def atender(self):
-        pulso = time.time() + 600
+        pregunta, desde = None, time.time()
         while self.c.vivo:
-            if time.time() > pulso:
-                self.c.cmd("Runtime.evaluate", expression="1")
-                pulso = time.time() + 600
+            ahora = time.time()
+            if pregunta is None and ahora - desde > 10:
+                pregunta, desde = self.c.enviar("Runtime.evaluate", True, expression="document.visibilityState", returnByValue=True), ahora
+            elif pregunta is not None:
+                r = self.c.recoger(pregunta)
+                if r is not None:
+                    pregunta = None
+                    if r.get("result", {}).get("value") != "hidden":
+                        self.visto = ahora
+                    elif ahora - self.visto > OCULTA_MAX:
+                        raise Oculta
+                elif ahora - desde > 60:
+                    raise OSError("la página no responde")
             try:
                 ev = self.c.eventos.get(timeout=0.5)
             except queue.Empty:
@@ -218,6 +241,39 @@ def al_frente(bundle):
         return None
 
 
+def cerrar_app(motivo):
+    try:
+        p._sdb(f"0 kill {APP.split('.')[0]}")
+        PUERTO.unlink(missing_ok=True)
+        log("app cerrada: " + motivo)
+    except OSError as e:
+        log("no se pudo cerrar " + repr(e)[:80])
+
+
+def reenganchar(bundle):
+    d = proceso()
+    try:
+        with urllib.request.urlopen(ESTADO, timeout=2) as r:
+            viva = json.load(r).get("running")
+    except (OSError, ValueError):
+        return None
+    if not d or not viva:
+        PUERTO.unlink(missing_ok=True)
+        return None
+    try:
+        dm = Daemon(d["puerto"], bundle)
+        dm.conectar(3)
+        visible = dm.c.cmd("Runtime.evaluate", 5, expression="document.visibilityState", returnByValue=True).get("result", {}).get("value")
+    except OSError:
+        PUERTO.unlink(missing_ok=True)
+        return None
+    if visible == "hidden":
+        dm.c.cerrar()
+        cerrar_app("quedó oculta sin vigilancia")
+        return None
+    return dm
+
+
 def desde_cero(bundle):
     p._sdb(f"0 kill {APP.split('.')[0]}")
     time.sleep(0.5)
@@ -235,20 +291,29 @@ def desde_cero(bundle):
 def main():
     destino = sys.argv[1] if len(sys.argv) > 1 else ""
     t0 = time.time()
+    if destino == "reenganchar" and otro_vivo():
+        return
     anterior()
     PID.write_text(str(os.getpid()))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     bundle = BUNDLE.read_text()
-    d = al_frente(bundle) or desde_cero(bundle)
+    if destino == "reenganchar":
+        d = reenganchar(bundle)
+    else:
+        d = (destino != "icono" and al_frente(bundle)) or desde_cero(bundle)
     if not d:
+        PID.unlink(missing_ok=True)
         return
-    if destino.startswith("reanudar:"):
+    if destino == "reenganchar":
+        pass
+    elif destino.startswith("reanudar:"):
         d.poner_modo("player")
         d.c.enviar("Page.navigate", url=f"{INICIO}detail/{destino[9:]}?autoplay=1&pn=reanudar")
     else:
         d.c.enviar("Page.navigate", url=f"{INICIO}?pn=inicio")
     log(f"lanzada en {d.puerto} destino={destino} ({time.time() - t0:.1f}s)")
-    threading.Thread(target=cerrar_youtube, daemon=True).start()
+    if destino != "reenganchar":
+        threading.Thread(target=cerrar_youtube, daemon=True).start()
     fallos = 0
     while True:
         try:
@@ -258,6 +323,10 @@ def main():
             log("reenganchado")
             if d.c.cmd("Runtime.evaluate", expression="window.__primenot === true ? 1 : 0", returnByValue=True).get("result", {}).get("value") == 0:
                 d.c.enviar("Page.reload")
+        except Oculta:
+            d.c.cerrar()
+            cerrar_app("30 min en segundo plano")
+            break
         except Exception:
             fallos += 1
             if fallos > 3:

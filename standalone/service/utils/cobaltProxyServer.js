@@ -12,6 +12,7 @@ const zlib = require('zlib');
 const estado = require('./estado.js');
 const filtro = require('./filtro.js');
 const enlace = require('./enlace.js');
+const presencia = require('./presencia.js');
 const userScript = require('../userScript.json').codigo;
 
 const proxyPort = 8101;
@@ -132,6 +133,12 @@ function startServer() {
                         request.url.startsWith('/tv?');
 
                     const ruta = request.url;
+
+                    if (ruta.indexOf('/tizentube/presencia') === 0) {
+                        presencia.aviso(ruta.indexOf('v=1') > 0);
+                        response.writeHead(204, { 'cache-control': 'no-store' });
+                        return response.end();
+                    }
 
                     if (filtro.bloqueada(ruta)) {
                         estado.bloqueadas++;

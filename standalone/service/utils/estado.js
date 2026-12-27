@@ -13,6 +13,8 @@ module.exports = {
     ultimoError: '',
     sospechosos: {},
     otros: {},
+    visible: false,
+    cierre: '',
     pantalla: '',
     conClave: false,
     enlaces: 0,
